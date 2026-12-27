@@ -86,7 +86,13 @@ module Normalize = struct
 end
 
 module Case = struct
-  type origins = Lowercase of int array | Ranges of scalar span array
+  type origins =
+    | Lowercase of int array
+    | Ranges of {
+        spans : scalar span array;
+        starts : int array;
+        stops : int array;
+      }
   type coordinates = Scan | Indexed of int array
   type slots = { bytes : coordinates option Atomic.t; units : coordinates option Atomic.t }
   type mapped = {
@@ -145,13 +151,23 @@ module Case = struct
     Array.mapi (fun i cp ->
       let origin = match m.origins with
         | Lowercase a -> { start = a.(i); stop = a.(i) + 1 }
-        | Ranges a -> a.(i)
+        | Ranges r -> r.spans.(i)
       in
       cp, origin) (scalars m.output)
 
   let collect m items =
-    let output, ranges = Array.split items in
-    { m with output = of_scalars output; origins = Ranges ranges; output_index = slots () }
+    let output, spans = Array.split items in
+    let n = length_to_int (measure Scalars m.source) in
+    let starts = Array.make n 0 and stops = Array.make n 0 in
+    Array.iter (fun { start; stop } ->
+        starts.(start) <- starts.(start) + 1;
+        stops.(stop - 1) <- stops.(stop - 1) + 1) spans;
+    for i = 1 to n - 1 do
+      starts.(i) <- starts.(i) + starts.(i - 1);
+      stops.(i) <- stops.(i) + stops.(i - 1)
+    done;
+    { m with output = of_scalars output; origins = Ranges { spans; starts; stops };
+             output_index = slots () }
 
   let union a b = { start = min a.start b.start; stop = max a.stop b.stop }
   let combine (_, a) (_, b) cp = cp, union a b
@@ -182,18 +198,19 @@ module Case = struct
         in
         if mode = Exact && (splits start || splits stop) then Error Inside_expansion
         else Ok { start = owners.(start); stop = owners.(stop - 1) + 1 }
-    | Ranges ranges ->
-        let cover = ref ranges.(start) in
+    | Ranges { spans; starts; stops } ->
+        let cover = ref spans.(start) in
         for i = start + 1 to stop - 1 do
-          cover := union !cover ranges.(i)
+          cover := union !cover spans.(i)
         done;
-        let rec overlaps i limit =
-          i < limit &&
-          ((ranges.(i).start < !cover.stop && !cover.start < ranges.(i).stop)
-           || overlaps (i + 1) limit)
+        (* Count spans starting before the cover ends, excluding those ending
+           at or before its start. All selected spans intersect the cover,
+           so any excess is an outside overlap, even after reordering. *)
+        let overlaps () =
+          let before = if !cover.start = 0 then 0 else stops.(!cover.start - 1) in
+          starts.(!cover.stop - 1) - before > stop - start
         in
-        if mode = Exact &&
-           (overlaps 0 start || overlaps stop (Array.length ranges))
+        if mode = Exact && overlaps ()
         then Error Inside_expansion
         else Ok !cover
 
@@ -232,7 +249,7 @@ module Case = struct
     | Scalars ->
         let n = match m.origins with
           | Lowercase a -> Array.length a
-          | Ranges a -> Array.length a
+          | Ranges r -> Array.length r.spans
         in
         fun i -> if i > n then Error Out_of_bounds else Ok i
     | Bytes | Units ->
