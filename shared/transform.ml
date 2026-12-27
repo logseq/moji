@@ -87,7 +87,18 @@ end
 
 module Case = struct
   type origins = Lowercase of int array | Ranges of scalar span array
-  type mapped = { source : t; output : t; origins : origins }
+  type coordinates = Scan | Indexed of int array
+  type slots = { bytes : coordinates option Atomic.t; units : coordinates option Atomic.t }
+  type mapped = {
+    source : t;
+    output : t;
+    origins : origins;
+    source_index : slots;
+    output_index : slots;
+  }
+
+  let slots () = { bytes = Atomic.make None; units = Atomic.make None }
+
   type projection = Cover | Exact
 
   let source m = m.source
@@ -127,7 +138,8 @@ module Case = struct
   let lowercase_mapped source =
     let owners = Dynarray.create () in
     let output = map ~owners Lower source in
-    { source; output; origins = Lowercase (Dynarray.to_array owners) }
+    { source; output; origins = Lowercase (Dynarray.to_array owners);
+      source_index = slots (); output_index = slots () }
 
   let annotated m =
     Array.mapi (fun i cp ->
@@ -139,7 +151,7 @@ module Case = struct
 
   let collect m items =
     let output, ranges = Array.split items in
-    { source = m.source; output = of_scalars output; origins = Ranges ranges }
+    { m with output = of_scalars output; origins = Ranges ranges; output_index = slots () }
 
   let union a b = { start = min a.start b.start; stop = max a.stop b.stop }
   let combine (_, a) (_, b) cp = cp, union a b
@@ -186,27 +198,75 @@ module Case = struct
         else Ok !cover
 
   type 'u output_span = 'u span
-  type 'u source_span = { text : t; origin : scalar span; bounds : 'u span }
+  type 'u source_span = {
+    text : t;
+    index : slots;
+    origin : scalar span;
+    bounds : 'u span;
+  }
 
   let output_span = span
 
+  let coordinates : type u. u metric -> slots -> t -> coordinates =
+   fun metric slots text ->
+    let cached slot =
+      match Atomic.get slot with
+      | Some index -> index
+      | None ->
+          let index =
+            try Indexed (Index.boundaries metric text (measure Scalars text))
+            (* A requested prefix can fit even when the full index cannot. *)
+            with Invalid_argument _ -> Scan
+          in
+          Atomic.set slot (Some index);
+          index
+    in
+    match metric with
+    | Scalars -> Scan
+    | Bytes -> cached slots.bytes
+    | Units -> cached slots.units
+
+  let output_position : type u. u metric -> mapped -> int -> (int, error) result =
+   fun metric m ->
+    match metric with
+    | Scalars ->
+        let n = match m.origins with
+          | Lowercase a -> Array.length a
+          | Ranges a -> Array.length a
+        in
+        fun i -> if i > n then Error Out_of_bounds else Ok i
+    | Bytes | Units ->
+        match coordinates metric m.output_index m.output with
+        | Indexed ends -> Index.find ends
+        | Scan -> convert ~src:metric ~dst:Scalars m.output
+
+  let source_position : type u. u metric -> slots -> t -> int -> (int, error) result =
+   fun metric slots text ->
+    match metric with
+    | Scalars -> fun i -> Ok i
+    | Bytes | Units ->
+        match coordinates metric slots text with
+        | Indexed ends -> fun i -> Ok (Index.offset ends i)
+        | Scan -> convert ~src:Scalars ~dst:metric text
+
   let project_to_source ~mode metric m ~output_span:span =
-    let ( let* ) = Result.bind in
-    let index = convert ~src:metric ~dst:Scalars m.output in
+    let index = output_position metric m in
     let* stop = index span.stop in
     let* start = index span.start in
     if start = stop then Error Empty_match
     else
       let* origin = original mode m.origins start stop in
-      let source_offset = convert ~src:Scalars ~dst:metric m.source in
+      let source_offset = source_position metric m.source_index m.source in
       let* start = source_offset origin.start in
       let* stop = source_offset origin.stop in
-      Ok { text = m.source; origin; bounds = { start; stop } }
+      Ok { text = m.source; index = m.source_index; origin; bounds = { start; stop } }
 
   let source_offsets hit = hit.bounds.start, hit.bounds.stop
 
-  let slice_source { text; origin; _ } =
-    Result.get_ok (slice Scalars text origin)
+  let slice_source { text; index; origin; _ } =
+    let position = if Storage.utf8 then source_position Bytes index text
+      else source_position Units index text in
+    Result.get_ok (extract text position origin)
 end
 
 module Space = struct

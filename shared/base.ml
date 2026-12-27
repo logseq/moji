@@ -132,17 +132,20 @@ let scalar_prefix ?max_bytes ?max_units ?(max_scalars = max_int) text =
 module Index = struct
   type index = { text : t; bytes : int array; units : int array }
 
-  let create text =
-    let n = measure Scalars text in
-    let bytes = Array.make n 0 and units = Array.make n 0 in
-    let i = ref 0 and b = ref 0 and u = ref 0 in
+  let boundaries metric text size =
+    let ends = Array.make size 0 in
+    let i = ref 0 and pos = ref 0 in
     iter_cp (fun cp ->
-      b := checked_add !b (width Bytes cp);
-      u := checked_add !u (width Units cp);
-      bytes.(!i) <- !b;
-      units.(!i) <- !u;
+      pos := checked_add !pos (width metric cp);
+      ends.(!i) <- !pos;
       incr i) text;
-    { text; bytes; units }
+    ends
+
+  let create text =
+    let size = measure Scalars text in
+    { text; bytes = boundaries Bytes text size; units = boundaries Units text size }
+
+  let offset ends i = if i = 0 then 0 else ends.(i - 1)
 
   let text index = index.text
 
@@ -170,11 +173,10 @@ module Index = struct
   let convert : type a b. src:a metric -> dst:b metric -> index -> int -> (int, error) result =
    fun ~src ~dst index pos ->
     let* i = locate src index pos in
-    if i = 0 then Ok 0
-    else match dst with
+    match dst with
     | Scalars -> Ok i
-    | Bytes -> Ok index.bytes.(i - 1)
-    | Units -> Ok index.units.(i - 1)
+    | Bytes -> Ok (offset index.bytes i)
+    | Units -> Ok (offset index.units i)
 
   let slice metric index =
     let locate = if Storage.utf8 then convert ~src:metric ~dst:Bytes index
