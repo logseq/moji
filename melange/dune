@@ -4,6 +4,6 @@
  (name moji_js)
  (wrapped false)
  (private_modules storage base codecs transform unicode_data)
- (public_name moji.melange)
+ (public_name moji-melange)
  (modes melange)
  (libraries melange.js))

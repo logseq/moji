@@ -7,5 +7,5 @@
  (target js)
  (alias js)
  (module_systems commonjs)
- (libraries moji.melange melange.node melange.js)
+ (libraries moji-melange melange.node melange.js)
  (preprocess (pps melange.ppx)))

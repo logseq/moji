@@ -9,8 +9,16 @@ indexes and mapped searches keep coordinate data separately.
 
 ## Agent guide: choose the boundary first
 
-From a checkout, run `opam install .` to install Moji for another project.
-Link `moji` on Native or `moji.melange` on Melange. Both expose `Moji`.
+From a checkout, install only the package for your target:
+
+| Target | Install | Dune |
+|---|---|---|
+| Native | `opam install ./moji.opam` | `(libraries moji)` |
+| Melange | `opam install ./moji-melange.opam` | `(libraries moji-melange)` |
+
+Both expose `Moji`. Native does not require Melange. Use `opam install .` for both.
+If upgrading, replace `moji.melange` with `moji-melange` in Dune.
+
 Decode once at the input boundary, work with immutable `Moji.t`, and export
 only at the boundary. After `open Moji`, choose by **input type**:
 
@@ -108,7 +116,7 @@ mkdir -p demo/web
 echo '(executable (name main) (libraries moji))' > demo/dune
 cat > demo/web/dune <<'EOF'
 (copy_files ../main.ml)
-(melange.emit (target js) (alias js) (libraries moji.melange))
+(melange.emit (target js) (alias js) (libraries moji-melange))
 EOF
 opam exec -- dune exec demo/main.exe
 opam exec -- dune build @demo/web/js

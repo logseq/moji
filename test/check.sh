@@ -6,7 +6,7 @@ python3 test/check_types.py
 dune build @install @js test/native/run.exe test/native/bench.exe
 # Primitive JS equality cannot distinguish an identity export from re-encoding.
 node <<'JS'
-const { Utf16 } = require('./_build/default/test/melange/js/node_modules/moji.melange/moji.js');
+const { Utf16 } = require('./_build/default/test/melange/js/node_modules/moji-melange/moji.js');
 const token = new String('A😀');
 require('node:assert/strict').strictEqual(Utf16.to_js_string(token), token);
 JS
@@ -32,7 +32,7 @@ cd "$client"
 mkdir native melange
 printf '(lang dune 3.20)\n(using melange 1.0)\n(name client)\n(package (name client))\n' > dune-project
 echo '(executable (name main) (libraries moji))' > native/dune
-echo '(melange.emit (target js) (alias js) (libraries moji.melange))' > melange/dune
+echo '(melange.emit (target js) (alias js) (libraries moji-melange))' > melange/dune
 echo 'let () = print_endline Moji.unicode_version' > native/main.ml
 cp native/main.ml melange/main.ml
 dune build --root . @js native/main.exe
