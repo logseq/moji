@@ -185,6 +185,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | K10 | project (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
 | K11 | project (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
 | K12 | project (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
+| K13 | mapped lowercase, NFKC and accent removal | E + 0301 + X + FB03; a + 0327 + 0301 | Recover X and the accented E; Exact rejects partial ligatures and overlapping source ranges |
 | K13 | Conformance | UnicodeData.txt, SpecialCasing.txt and CaseFolding.txt | Full default mappings including language-independent context; use C/F and exclude T/S for folding |
 
 ## S Space

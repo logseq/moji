@@ -14,9 +14,7 @@ module Normalize = struct
   let n_count = v_count * t_count
   let s_count = l_count * n_count
 
-  let decompose compatibility text =
-    let result = Dynarray.create () in
-    let emit = Dynarray.add_last result in
+  let decompose compatibility emit cp =
     let rec expand cp =
       let s = cp - s_base in
       if s >= 0 && s < s_count then (
@@ -28,19 +26,18 @@ module Normalize = struct
                    (compatibility && Data.compatibility cp expand)) then
         emit cp
     in
-    Array.iter expand text;
-    Dynarray.to_array result
+    expand cp
 
-  let reorder text =
+  let reorder scalar text =
     let start = ref 0 in
     let sort stop =
       if stop - !start > 1 then
         Array.stable_sort_sub
-          (fun a b -> Int.compare (Data.ccc a) (Data.ccc b))
+          (fun a b -> Int.compare (Data.ccc (scalar a)) (Data.ccc (scalar b)))
           text !start (stop - !start)
     in
     Array.iteri (fun i cp ->
-      if Data.ccc cp = 0 then (sort i; start := i + 1)) text;
+      if Data.ccc (scalar cp) = 0 then (sort i; start := i + 1)) text;
     sort (Array.length text)
 
   let compose_pair a b =
@@ -52,34 +49,45 @@ module Normalize = struct
       Some (a + t)
     else Data.compose a b
 
-  let compose text =
+  let compose scalar combine text =
     let starter = ref (-1) and previous = ref 0 and used = ref 0 in
-    Array.iter (fun cp ->
+    Array.iter (fun item ->
+      let cp = scalar item in
       let cls = Data.ccc cp in
       let combined =
         if !starter >= 0 && (!previous = 0 || !previous < cls) then
-          compose_pair text.(!starter) cp
+          compose_pair (scalar text.(!starter)) cp
         else None
       in
       match combined with
-      | Some c -> text.(!starter) <- c
+      | Some c -> text.(!starter) <- combine text.(!starter) item c
       | None ->
           if cls = 0 then starter := !used;
           previous := cls;
-          text.(!used) <- cp;
+          text.(!used) <- item;
           incr used) text;
     if !used = Array.length text then text else Array.sub text 0 !used
 
-  let apply form text =
-    let result = decompose (form = NFKC || form = NFKD) text in
-    reorder result;
+  let transform ~scalar ~replace ~combine form text =
+    let parts = Dynarray.create () in
+    let compatibility = form = NFKC || form = NFKD in
+    Array.iter (fun item ->
+      decompose compatibility
+        (fun cp -> Dynarray.add_last parts (replace item cp)) (scalar item)) text;
+    let result = Dynarray.to_array parts in
+    reorder scalar result;
     match form with
-    | NFC | NFKC -> compose result
+    | NFC | NFKC -> compose scalar combine result
     | NFD | NFKD -> result
+
+  let apply form text =
+    transform ~scalar:Fun.id ~replace:(fun _ cp -> cp)
+      ~combine:(fun _ _ cp -> cp) form text
 end
 
 module Case = struct
-  type mapped = { source : t; output : t; owners : int array }
+  type origins = Lowercase of int array | Ranges of scalar span array
+  type mapped = { source : t; output : t; origins : origins }
   type projection = Cover | Exact
 
   let source m = m.source
@@ -122,22 +130,76 @@ module Case = struct
   let lowercase_mapped source =
     let owners = Dynarray.create () in
     let output = map ~owners Lower source in
-    { source; output; owners = Dynarray.to_array owners }
+    { source; output; origins = Lowercase (Dynarray.to_array owners) }
+
+  let annotated m =
+    Array.mapi (fun i cp ->
+      let origin = match m.origins with
+        | Lowercase a -> { start = a.(i); stop = a.(i) + 1 }
+        | Ranges a -> a.(i)
+      in
+      cp, origin) m.output
+
+  let collect m items =
+    let output, ranges = Array.split items in
+    { source = m.source; output; origins = Ranges ranges }
+
+  let union a b = { start = min a.start b.start; stop = max a.stop b.stop }
+  let combine (_, a) (_, b) cp = cp, union a b
+
+  let normalize form =
+    Normalize.transform ~scalar:fst ~replace:(fun (_, origin) cp -> cp, origin)
+      ~combine form
+
+  let normalize_mapped form m = collect m (normalize form (annotated m))
+
+  let remove_accents_mapped m =
+    let parts = normalize Normalize.NFD (annotated m) in
+    let used = ref 0 in
+    Array.iter (fun ((cp, _) as item) ->
+      if Data.ccc cp = 0 then (
+        parts.(!used) <- item;
+        incr used)
+      else if !used > 0 then (
+        let i = !used - 1 in
+        parts.(i) <- combine parts.(i) item (fst parts.(i)))) parts;
+    collect m (Normalize.compose fst combine (Array.sub parts 0 !used))
+
+  let original mode origins start stop =
+    match origins with
+    | Lowercase owners ->
+        let splits i =
+          i > 0 && i < Array.length owners && owners.(i - 1) = owners.(i)
+        in
+        if mode = Exact && (splits start || splits stop) then Error Inside_expansion
+        else Ok { start = owners.(start); stop = owners.(stop - 1) + 1 }
+    | Ranges ranges ->
+        let cover = ref ranges.(start) in
+        for i = start + 1 to stop - 1 do
+          cover := union !cover ranges.(i)
+        done;
+        (* Composition and reordering can separate outputs sharing a source. *)
+        let rec overlaps i limit =
+          i < limit &&
+          ((ranges.(i).start < !cover.stop && !cover.start < ranges.(i).stop)
+           || overlaps (i + 1) limit)
+        in
+        if mode = Exact &&
+           (overlaps 0 start || overlaps stop (Array.length ranges))
+        then Error Inside_expansion
+        else Ok !cover
 
   let project ~mode m span =
     let ( let* ) = Result.bind in
     let index = convert ~src:Units ~dst:Scalars m.output in
     let* stop = index span.stop in
     let* start = index span.start in
-    let splits i =
-      i > 0 && i < Array.length m.owners && m.owners.(i - 1) = m.owners.(i)
-    in
     if start = stop then Error Empty_match
-    else if mode = Exact && (splits start || splits stop) then Error Inside_expansion
     else
+      let* origin = original mode m.origins start stop in
       let units = convert ~src:Scalars ~dst:Units m.source in
-      let* start = units m.owners.(start) in
-      let* stop = units (m.owners.(stop - 1) + 1) in
+      let* start = units origin.start in
+      let* stop = units origin.stop in
       Ok { start; stop }
 end
 

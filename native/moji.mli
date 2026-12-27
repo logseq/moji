@@ -194,9 +194,17 @@ module Case : sig
 
   type mapped
   val lowercase_mapped : t -> mapped
+  val normalize_mapped : Normalize.form -> mapped -> mapped
+  (** Normalize the current output and retain its original source ranges. *)
+
+  val remove_accents_mapped : mapped -> mapped
+  (** Canonically decompose, discard scalars with nonzero canonical combining
+      class, then recompose. Removed marks extend the preceding starter's
+      source range. Leading marks have no starter and are dropped. *)
+
   val source : mapped -> t
   val output : mapped -> t
-  (** [source] returns the original input. [output] equals [lowercase] on that input. *)
+  (** [source] returns the original input. [output] returns the current transformed text. *)
 
   type projection = Cover | Exact
 
@@ -205,7 +213,8 @@ module Case : sig
   (** Map a nonempty span in [output] to the smallest span in [source]
       covering all contributing scalars. [Cover] includes the whole source
       scalar even for a partial match of its expansion. [Exact] instead
-      returns [Inside_expansion] if either endpoint splits an expansion.
+      returns [Inside_expansion] if the source range overlaps any
+      output outside the match, including after canonical reordering.
       For example, matching only the i in the lowercase expansion of U+0130
       covers U+0130 in [Cover] mode and fails in [Exact] mode.
 
