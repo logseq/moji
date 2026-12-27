@@ -15,7 +15,7 @@ let _ = Case.project_to_source ~mode:Case.Exact Bytes, Case.project_to_source ~m
 let hit = Result.get_ok (Case.output_span ~start ~stop)
 let project t = Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:hit
 let _ = Result.map Case.slice_source (project (of_scalar Uchar.min))
-let _ = Grapheme.start, Grapheme.at Units, Grapheme.position Bytes
+let _ = Cursor.start Graphemes, Cursor.at Graphemes Units, Cursor.position Bytes
 """
 invalid = [
     'measure Bytes "text"', 'advance 1 (length_of_int Units 0 |> Result.get_ok)',
@@ -36,12 +36,13 @@ invalid = [
     'Case.slice_source hit', 'slice Units t hit', 'slice Units t (Result.get_ok (project t))',
     'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:s',
     'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:(Result.get_ok (project t))',
-    'Grapheme.at Bytes t start', 'Grapheme.next (Utf16.cursor t)',
-    'Grapheme.prev start', '(Grapheme.position Scalars (Grapheme.start t) : utf8 offset)',
+    'Cursor.at Graphemes Bytes t start', 'Cursor.unit_at (Cursor.start Bytes t)',
+    'Cursor.previous start', '(Cursor.position Scalars (Cursor.start Graphemes t) : (utf8 offset, error) result)',
+    '(Cursor.next (Cursor.start Scalars t) : grapheme Cursor.cursor option)',
     'Grapheme.iter Units (fun (x : scalar span) -> ignore x) t',
     'Index.text (Case.lowercase_mapped t)', 'Case.source (Index.create t)',
-    'Utf16.take_unit (Utf8.Decoder.create ())', 'Utf8.Decoder.finish (Utf16.cursor t)',
-    '(t : Index.index)', '(t : Case.mapped)', '(t : Utf16.cursor)', '(t : Utf8.Decoder.state)',
+    'Cursor.unit_at (Utf8.Decoder.create ())', 'Utf8.Decoder.finish (Cursor.start Units t)',
+    '(t : Index.index)', '(t : Case.mapped)', '(t : utf16 Cursor.cursor)', '(t : Utf8.Decoder.state)',
 ]
 adapters = ['of_string', 'of_string_lossy', 'to_string']
 js = [name.replace('string', 'js_string') for name in adapters]

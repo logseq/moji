@@ -195,14 +195,16 @@ let projection text cps =
 
 let clusters metric text =
   let open Grapheme in
-  let first = start text in
+  let open Cursor in
+  let position m c = Result.get_ok (Cursor.position m c) in
+  let first = start Graphemes text in
   let cursor = ref first and seen = ref 0 in
-  check "first" (prev first = None);
+  check "first" (previous first = None);
   iter metric (fun {start; stop} ->
     check "partition" (position metric !cursor = start && offset_to_int stop > offset_to_int start);
     let after = Option.get (next !cursor) in
     check "forward" (position metric after = stop);
-    check "backward" (position metric (Option.get (prev after)) = start);
+    check "backward" (position metric (Option.get (previous after)) = start);
     record (offset_to_int stop);
     incr seen;
     cursor := after) text;

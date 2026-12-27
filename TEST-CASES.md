@@ -21,7 +21,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
 | T07 | truncate | Pass a unit length or byte offset as max_bytes, a byte length as max_units, or mix up scalar, grapheme and column lengths | Reject |
 | T08 | Case.project_to_source, slice_source | Mix output, source and ordinary spans; span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
-| T09 | Grapheme.at, position, next, prev, iter | Mismatch offset or callback span with selected metric; pass a UTF-16 cursor or an offset to movement | Reject |
+| T09 | Cursor.at, position, next, previous, unit_at; Grapheme.iter | Mismatch offset or callback span with selected metric; change step type during movement, read a unit from a byte cursor or move an offset | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
 | T12 | Top-level conversions | Refer to of_string, of_string_lossy, to_string or their JS equivalents directly under Moji | Reject on both targets |
@@ -133,7 +133,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | W11 | Unit offset | D83D DE00 DC00 | Invalid_utf16@2; 😀� |
 | W12 | Ownership | Overwrite source or output array | Text and later exports unchanged |
 | W13 | fold_units | A😀中; empty | A unit accumulator visits 0041 D83D DE00 4E2D in order; a count starting at 7 yields 11; empty input makes no calls and returns the initial accumulator |
-| W14 | cursor, take_unit | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
+| W14 | Cursor.start Units, unit_at, next | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
 | W15 | Traversal equivalence | All V vectors and long strings, pausing and resuming cursors | Fold and cursor agree with to_units without skips or repeats |
 
 ## P Slicing, conversion and indexing
@@ -203,20 +203,21 @@ Unless marked otherwise, example spans use UTF-16 units. Check projection in all
 | S06 | trim, is_blank | Empty, only whitespace, whitespace enclosing 200B | First two trim to empty and are blank; last retains 200B and is not blank |
 | S07 | Property coverage | Every scalar against White_Space in PropList.txt | Unicode policy matches exactly; Ecmascript removes 0085 and adds FEFF |
 
-## G Grapheme
+## G Grapheme and cursor movement
 
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
-| G01 | count, iter, start, next, prev | Empty at 0 | Zero clusters; no callback; None in both directions |
+| G00 | Cursor.next, previous, position | A😀B by byte, unit and scalar | Visit every offset in both directions; interior scalar conversions give Inside_scalar; original cursor unchanged |
+| G01 | count, iter, start, next, previous | Empty at 0 | Zero clusters; no callback; None in both directions |
 | G02 | count, iter, position | A👨‍👩‍👧‍👦B | Three clusters; same cursor boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
-| G03 | at, next, prev | e + 0301 from S:1 | Next 2, previous 0; input cursor stays at 1 |
-| G04 | next, prev | A😀B from U:1 and 3; outward from start or end | (3,0), (4,1); None outward |
+| G03 | at, next, previous | e + 0301 from S:1 | Next 2, previous 0; input cursor stays at 1 |
+| G04 | next, previous | A😀B from U:1 and 3; outward from start or end | (3,0), (4,1); None outward |
 | G05 | at | 😀 at B:1,2,3 and U:1; S:2 | Inside_scalar for the first two groups; Out_of_bounds for the last |
 | G06 | iter | CR LF; CR A LF; NUL then a combining mark | 1, 3, 2 clusters |
 | G07 | iter | Three and four consecutive regional indicators | S:[0,2) [2,3) and [0,2) [2,4) |
 | G08 | iter | 👍🏽; ✈️; 1️⃣; 1100 1161 11A8; 0915 094D 0937 | One cluster each |
 | G09 | iter | Two leading combining marks followed by A; 0600 followed by A | Two clusters; one cluster |
-| G10 | Conformance | Every auxiliary/GraphemeBreakTest.txt record in all three metrics | Exact boundaries; from every scalar boundary next and prev find the nearest strictly later and earlier boundaries |
+| G10 | Conformance | Every auxiliary/GraphemeBreakTest.txt record in all three metrics | Exact boundaries; from every scalar boundary next and previous find the nearest strictly later and earlier boundaries |
 
 ## R Cross-target properties and performance
 

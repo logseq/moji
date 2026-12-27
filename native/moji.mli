@@ -148,12 +148,6 @@ module Utf16 : sig
   (** Visit UTF-16 units from left to right in constant auxiliary space,
       high surrogate first. Empty text returns the initial accumulator.
       For side effects, use [fold_units (fun () u -> visit u) () text]. *)
-
-  type cursor
-  val cursor : t -> cursor
-  val take_unit : cursor -> int option
-  (** Each cursor is independent and mutable. Advance one unit at a time
-      in constant auxiliary space. Repeated reads after exhaustion return [None]. *)
 end
 
 (** {1 Slicing, conversion and indexing} *)
@@ -281,19 +275,35 @@ module Grapheme : sig
 
   val count : t -> int
   (** Count clusters without building a cursor. *)
+end
 
-  type cursor
-  (** Immutable position bound to one text. Creation takes linear time and
-      space. Movement and position lookup take constant time and share the
-      original index. *)
+module Cursor : sig
+  type _ step =
+    | Bytes : utf8 step
+    | Units : utf16 step
+    | Scalars : scalar step
+    | Graphemes : grapheme step
 
-  val start : t -> cursor
-  val at : 'u metric -> t -> 'u offset -> (cursor, error) result
-  (** Start at zero or at any checked scalar boundary, even inside a cluster. *)
+  type 'u cursor
+  (** Immutable position bound to one text and step. Grapheme cursors build
+      and share a linear-size boundary index. Other cursors start in constant
+      time and space. Movement and lookup take constant time. *)
 
-  val position : 'u metric -> cursor -> 'u offset
-  val next : cursor -> cursor option
-  val prev : cursor -> cursor option
-  (** Move to the nearest strictly later or earlier cluster boundary.
-      Return [None] at the corresponding end. *)
+  val start : 'u step -> t -> 'u cursor
+  val at : 'u step -> 'v metric -> t -> 'v offset -> ('u cursor, error) result
+  (** Start at zero or seek to a checked scalar boundary in linear time.
+      A grapheme cursor can start inside a cluster. *)
+
+  val next : 'u cursor -> 'u cursor option
+  val previous : 'u cursor -> 'u cursor option
+  (** Return a new cursor one step away, or [None] at the corresponding end.
+      Grapheme steps go to the nearest strictly later or earlier boundary. *)
+
+  val position : 'v metric -> 'u cursor -> ('v offset, error) result
+  (** Inside a scalar only the stepping metric is available. Other metrics
+      return [Error Inside_scalar]. Passing an interior offset to [slice]
+      or [convert] also gives [Error Inside_scalar]. *)
+
+  val unit_at : utf16 cursor -> int option
+  (** Read the current UTF-16 code unit without moving, or [None] at end. *)
 end

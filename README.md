@@ -131,11 +131,20 @@ source [2, 4): 3 UTF-8 bytes
   input takes precedence over cumulative byte overflow (`max_int`).
   `Invalid_utf8` uses an absolute byte offset; `Invalid_utf8_in_chunk` uses
   a chunk-relative offset only when the absolute position cannot fit.
-- **Cursor movement:** Use `Grapheme.iter` or `Grapheme.count` for one pass.
-  For repeated moves, retain the new immutable cursor from `Grapheme.next`
-  or `Grapheme.prev` and read `Grapheme.position Units cursor`. Start with
-  `Grapheme.start text`; `Grapheme.at` also accepts scalar boundaries inside
-  a cluster. In contrast, `Utf16.take_unit` mutates its cursor one unit at a time.
+- **Cursor movement:** Choose the step once with `Cursor.start Bytes text`
+  (UTF-8 byte), `Cursor.start Units text` (UTF-16 code unit),
+  `Cursor.start Scalars text` or `Cursor.start Graphemes text`. Keep the
+  new cursor from `Cursor.next c` or `Cursor.previous c`; neither changes
+  `c`, and each returns `None` at its respective end. For a units cursor,
+  `Cursor.unit_at c` reads one unit without moving, high surrogate first.
+  Use `Utf16.fold_units` or `Grapheme.iter` for a single pass.
+- **Cursor positions:** For 😀, the four steps above take 4, 2, 1 and 1
+  moves respectively. Between the surrogates, `Cursor.position Units c`
+  gives `Ok` with offset 1, but `Cursor.position Scalars c` and slicing
+  at that offset give `Error Inside_scalar`. The same rule applies inside
+  a UTF-8 sequence. To start at a checked scalar boundary, even inside
+  a cluster, use e.g. `Cursor.at Graphemes Units text offset`: the first
+  argument selects movement, the second describes the input offset.
 - **Display limits:** `truncate` with byte, unit or scalar limits alone can
   separate a base from its accent. Use `length_of_int Bytes n` to check a byte
   budget, then call `truncate ~preserve_graphemes:true ~max_bytes text`
