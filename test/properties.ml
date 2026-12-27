@@ -196,21 +196,21 @@ let projection text cps =
 let clusters metric text =
   let open Grapheme in
   let open Cursor in
-  let position m c = Result.get_ok (Cursor.position m c) in
-  let first = start Graphemes text in
+  let position c = Result.get_ok (Cursor.position c) in
+  let first = start (Graphemes metric) text in
   let cursor = ref first and seen = ref 0 in
   check "first" (previous first = None);
   iter metric (fun {start; stop} ->
-    check "partition" (position metric !cursor = start && offset_to_int stop > offset_to_int start);
+    check "partition" (position !cursor = start && offset_to_int stop > offset_to_int start);
     let after = Option.get (next !cursor) in
-    check "forward" (position metric after = stop);
-    check "backward" (position metric (Option.get (previous after)) = start);
+    check "forward" (position after = stop);
+    check "backward" (position (Option.get (previous after)) = start);
     record (offset_to_int stop);
     incr seen;
     cursor := after) text;
   check "count" (!seen = count text);
-  check "last" (position metric !cursor = end_offset metric text && next !cursor = None);
-  check "immutable" (offset_to_int (position metric first) = 0)
+  check "last" (position !cursor = end_offset metric text && next !cursor = None);
+  check "immutable" (offset_to_int (position first) = 0)
 
 let sample cps =
   let text = Array.fold_left (fun acc cp -> append acc (scalar cp)) empty cps in

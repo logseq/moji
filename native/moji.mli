@@ -278,32 +278,32 @@ module Grapheme : sig
 end
 
 module Cursor : sig
-  type _ step =
-    | Bytes : utf8 step
-    | Units : utf16 step
-    | Scalars : scalar step
-    | Graphemes : grapheme step
+  type (_, _) step =
+    | Bytes : (utf8, utf8) step
+    | Units : (utf16, utf16) step
+    | Scalars : (scalar, scalar) step
+    | Graphemes : 'u metric -> (grapheme, 'u) step
 
-  type 'u cursor
-  (** Immutable position bound to one text and step. Grapheme cursors build
+  type ('step, 'coord) cursor
+  (** Immutable position bound to one text, step and coordinate type. Grapheme cursors build
       and share a linear-size boundary index. Other cursors start in constant
       time and space. Movement and lookup take constant time. *)
 
-  val start : 'u step -> t -> 'u cursor
-  val at : 'u step -> 'v metric -> t -> 'v offset -> ('u cursor, error) result
+  val start : ('s, 'u) step -> t -> ('s, 'u) cursor
+  val at : ('s, 'u) step -> t -> 'u offset -> (('s, 'u) cursor, error) result
   (** Start at zero or seek to a checked scalar boundary in linear time.
       A grapheme cursor can start inside a cluster. *)
 
-  val next : 'u cursor -> 'u cursor option
-  val previous : 'u cursor -> 'u cursor option
+  val next : ('s, 'u) cursor -> ('s, 'u) cursor option
+  val previous : ('s, 'u) cursor -> ('s, 'u) cursor option
   (** Return a new cursor one step away, or [None] at the corresponding end.
       Grapheme steps go to the nearest strictly later or earlier boundary. *)
 
-  val position : 'v metric -> 'u cursor -> ('v offset, error) result
-  (** Inside a scalar only the stepping metric is available. Other metrics
-      return [Error Inside_scalar]. Passing an interior offset to [slice]
-      or [convert] also gives [Error Inside_scalar]. *)
+  val position : ('s, 'u) cursor -> ('u offset, error) result
+  (** Read the offset in the coordinate type fixed at creation. Use [convert]
+      explicitly for another metric. Inside a scalar, [convert], [slice] and
+      [at] reject the offset with [Error Inside_scalar]. *)
 
-  val unit_at : utf16 cursor -> int option
+  val unit_at : (utf16, utf16) cursor -> int option
   (** Read the current UTF-16 code unit without moving, or [None] at end. *)
 end

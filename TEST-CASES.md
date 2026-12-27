@@ -21,7 +21,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
 | T07 | truncate | Pass a unit length or byte offset as max_bytes, a byte length as max_units, or mix up scalar, grapheme and column lengths | Reject |
 | T08 | Case.project_to_source, slice_source | Mix output, source and ordinary spans; span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
-| T09 | Cursor.at, position, next, previous, unit_at; Grapheme.iter | Mismatch offset or callback span with selected metric; change step type during movement, read a unit from a byte cursor or move an offset | Reject |
+| T09 | Cursor.at, position, next, previous, unit_at; Grapheme.iter | Mismatch seek or position with cursor coordinates or callback span with selected metric; change step or coordinate type during movement, read a unit from a byte cursor or move an offset | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
 | T12 | Top-level conversions | Refer to of_string, of_string_lossy, to_string or their JS equivalents directly under Moji | Reject on both targets |
@@ -207,7 +207,7 @@ Unless marked otherwise, example spans use UTF-16 units. Check projection in all
 
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
-| G00 | Cursor.next, previous, position | A😀B by byte, unit and scalar | Visit every offset in both directions; interior scalar conversions give Inside_scalar; original cursor unchanged |
+| G00 | Cursor.next, previous, position | A😀B by byte, unit and scalar | Visit every offset in both directions; interior seeks give Inside_scalar; original cursor unchanged |
 | G01 | count, iter, start, next, previous | Empty at 0 | Zero clusters; no callback; None in both directions |
 | G02 | count, iter, position | A👨‍👩‍👧‍👦B | Three clusters; same cursor boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
 | G03 | at, next, previous | e + 0301 from S:1 | Next 2, previous 0; input cursor stays at 1 |
