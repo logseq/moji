@@ -1,4 +1,3 @@
-"""Compile independent external clients against each public interface."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory

@@ -1,4 +1,3 @@
-"""Run from the repository root after test/check.sh."""
 import csv
 import re
 import sys
@@ -32,14 +31,14 @@ def measure(target):
                 active = line.split()[1]
                 allocations = []
             elif line.startswith('end '):
-                # Ignore the collection before the timed region. V8 reports
-                # negative deltas as unsigned 64-bit values.
                 if len(allocations) < 2:
                     raise ValueError('Missing forced GC samples for ' + active)
-                sizes[active] = sum(allocations[1:])
+                _baseline, *timed_samples = allocations
+                sizes[active] = sum(timed_samples)
                 active = None
             elif active:
                 for value in re.findall(r'\ballocated=(\d+)', line):
+                    # V8 reports negative deltas as unsigned 64-bit values.
                     n = int(value)
                     allocations.append(n if n < 2**63 else n - 2**64)
     payload = int(re.search(r'stream bytes=(\d+)', timed.stdout)[1])

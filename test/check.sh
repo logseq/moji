@@ -19,7 +19,6 @@ LANG=tr_TR.UTF-8 node _build/default/test/melange/js/test/melange/run.js > _buil
 diff -u _build/native.out _build/melange.out
 tail -1 _build/native.out
 
-# Build outside the workspace to exercise installed module resolution.
 export OCAMLPATH="$PWD/_build/install/default/lib${OCAMLPATH:+:$OCAMLPATH}"
 client=$(mktemp -d)
 trap 'rm -rf "$client"' EXIT
