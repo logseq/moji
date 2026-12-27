@@ -166,6 +166,17 @@ def generate(ucd):
     indic = property_table(ucd, "DerivedCoreProperties", "InCB")
     yield ranges("incb", {cp: "InCB_" + v for cp, v in indic.items()}, "Independent")
     yield ranges("pictographic", property_table(ucd, "emoji/emoji-data", "Extended_Pictographic"))
+    widths = {cp: "Wide" for cp, kind in property_table(ucd, "EastAsianWidth").items()
+              if kind in ("W", "F")}
+    for cp in property_table(ucd, "emoji/emoji-data", "Emoji_Presentation"):
+        widths[cp] = "Wide"
+    for seq, style, *_ in records(ucd, "emoji/emoji-variation-sequences"):
+        if style == "emoji style":
+            widths.setdefault(scalars(seq)[0], "Emoji_variant")
+    for cp, category in property_table(ucd, "extracted/DerivedGeneralCategory").items():
+        if category in ("Mn", "Mc", "Me", "Cc", "Cf", "Zl", "Zp"):
+            widths[cp] = "Zero"
+    yield ranges("cell_width", widths, "Narrow")
 
 
 if __name__ == "__main__":

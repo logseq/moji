@@ -161,9 +161,25 @@ val slice : 'u metric -> t -> 'u span -> (t, error) result
 val convert :
   src:'a metric -> dst:'b metric -> t -> 'a offset -> ('b offset, error) result
 
-val truncate : ?max_bytes:utf8 length -> ?max_units:utf16 length -> t -> t
-(** Return the longest scalar-aligned prefix satisfying all supplied limits.
-    With neither limit return the input. A grapheme cluster may be split. *)
+type grapheme
+type column
+
+val grapheme_length : int -> (grapheme length, error) result
+val column_length : int -> (column length, error) result
+(** Both constructors reject negative counts with [Error (Negative n)]. *)
+
+val truncate :
+  ?max_bytes:utf8 length -> ?max_units:utf16 length -> ?max_scalars:scalar length ->
+  ?max_graphemes:grapheme length -> ?max_columns:column length -> t -> t
+(** Return the longest prefix that fits every limit, or the input without limits.
+    Byte, unit and scalar limits alone can split a grapheme but never a scalar.
+    Either a grapheme or a column limit preserves whole extended graphemes.
+
+    Columns estimate terminal width without interpreting tabs or escape sequences.
+    Each cluster costs the maximum width of its scalars. Marks, controls, format
+    characters and line and paragraph separators cost zero. East Asian wide
+    and fullwidth characters, default emoji and standardized emoji presentation
+    sequences with U+FE0F cost two. Other scalars cost one. *)
 
 module Index : sig
   type index

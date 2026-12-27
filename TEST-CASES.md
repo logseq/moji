@@ -156,6 +156,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | P14 | truncate | 200 copies of A then 😀; 50 copies of 😀; both limited to (200,160) | 160 copies of A; 50 copies of 😀 |
 | P15 | Index.create, Index.text | Empty, ASCII, mixed and repeated content; interleave indexes | Original text for each; independent queries |
 | P16 | Index.convert, Index.slice | Repeat all conversion and slicing cases in forward, reverse and random order | Identical results and error precedence to direct operations |
+| P17 | truncate | e + 0301, 中, woman technologist, heart + FE0F. Limit by scalar, grapheme or column, alone or with a tighter limit | One scalar keeps e. One grapheme keeps the accent too. Column limits 4, 6 and 7 retain 2, 3 and 4 whole clusters. Mixed limits never split a cluster when a grapheme or column limit applies. |
 
 ## N Normalize
 

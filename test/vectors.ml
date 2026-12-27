@@ -453,6 +453,20 @@ let () =
     (both 200 160 (append (text (Array.make 200 0x41)) (scalar smile)));
   expect "P14" (Array.make 50 smile) (both 200 160 (text (Array.make 50 smile)))
 
+let () =
+  let xs = [|0x65; 0x301; 0x4e2d; 0x1f469; 0x200d; 0x1f4bb; 0x2764; 0xfe0f|] in
+  let t = text xs in
+  let clusters n = ok "graphemes" (grapheme_length n) in
+  let columns n = ok "columns" (column_length n) in
+  List.iter (fun (k, prefix) -> expect "P17" (Array.sub xs 0 k) prefix)
+    [1, truncate ~max_scalars:(len Scalars 1) t;
+     2, truncate ~max_graphemes:(clusters 1) t;
+     3, truncate ~max_columns:(columns 4) t;
+     6, truncate ~max_columns:(columns 6) t;
+     8, truncate ~max_columns:(columns 7) t;
+     0, truncate ~max_bytes:(len Bytes 1) ~max_graphemes:(clusters 1) t;
+     3, truncate ~max_scalars:(len Scalars 5) ~max_columns:(columns 7) t]
+
 let hangul = [|0x1100; 0x1161; 0x11a8|]
 
 let () =
