@@ -30,6 +30,7 @@ type error =
   | Negative of int
   | Overflow
   | Invalid_utf8 of utf8 offset
+  | Invalid_utf8_in_chunk of utf8 offset
   | Invalid_utf16 of utf16 offset
   | Invalid_unit of { at : utf16 offset; value : int }
   | Empty_match
@@ -95,10 +96,15 @@ module Utf8 : sig
     val feed : state -> bytes -> (t, error) result
     (** Use one state sequentially. Emit every newly completed scalar, keeping
         at most three bytes of a potentially valid suffix. Empty chunks are valid.
-        Report [Invalid_utf8] as soon as invalidity is known, using the absolute
-        byte offset of the sequence start, even across chunks. Check cumulative
-        byte count for [Overflow] before consuming a chunk. A failed call yields
-        no partial text; previously returned text remains valid. *)
+        On an open state, malformed UTF-8 takes precedence over [Overflow].
+        Report [Invalid_utf8] at the absolute byte offset of the first malformed
+        sequence start, even across chunks. Only if that offset exceeds [max_int],
+        report [Invalid_utf8_in_chunk] at its zero-based offset in this chunk.
+
+        If no malformed sequence is detectable, return [Overflow] when the
+        cumulative byte count would exceed [max_int]. A potentially valid
+        incomplete suffix is not malformed yet. A failed call yields no
+        partial text; previously returned text remains valid. *)
 
     val finish : state -> (unit, error) result
     (** An incomplete suffix gives [Invalid_utf8] at its absolute start.

@@ -1,6 +1,6 @@
 # Moji acceptance checklist
 
-These 161 groups describe expected behavior, not executed tests. Cover every listed
+These 164 groups describe expected behavior, not executed tests. Cover every listed
 variant on Native and Melange unless target-specific. Use the shared vectors
 for encoding, measuring, conversion, segmentation and indexing.
 
@@ -110,8 +110,11 @@ for encoding, measuring, conversion, segmentation and indexing.
 | D11 | Closed state | After successful finish, failed feed or failed finish, feed empty or nonempty data and finish again | Decoder_closed for every call |
 | D12 | Ownership | Feed F0 9F, overwrite buffer, feed 98 80 | 😀 |
 | D13 | Isolation | Interleave separate states for split 中 and 😀 | Independent results and closure |
-| D14 | Overflow | At max_int cumulative bytes feed one more byte, including an invalid byte | Overflow before validation; state closes |
+| D14 | Capacity | After max_int ASCII bytes, separately feed 41 or an incomplete C2 | Overflow in each case; state closes |
 | D15 | Chunk invariance | Every partition of short V and U inputs, including one byte at a time and inserted empty chunks | Concatenated success or absolute first error matches whole decoding |
+| D16 | Malformed at the limit | After max_int ASCII bytes, feed FF | Invalid_utf8 at max_int, not Overflow; state closes |
+| D17 | Split malformed sequence | After max_int - 1 ASCII bytes, feed C2 then 41 in separate chunks | First call buffers C2; second reports Invalid_utf8 at max_int - 1 and closes |
+| D18 | Unrepresentable absolute position | After max_int ASCII bytes, feed 41 FF in one chunk | Invalid_utf8_in_chunk at 1, not Overflow; no partial output; state closes |
 
 ## W UTF-16
 
@@ -224,7 +227,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | R07 | Mapping | Arbitrary text and valid nonempty output spans | Output equals lowercase; successful exact projection equals minimal cover of all contributors |
 | R08 | Whitespace and clusters | Both policies, every metric, arbitrary text | Trimming is idempotent; default trim is empty iff blank; clusters partition text; forward and reverse boundary walks agree |
 | R09 | Parity | Identical explicit bytes, units and scalars across host versions and locales within shared capacity | Same scalars, errors, offsets, spans and properties; no host-version exclusions |
-| R10 | Capacity | Unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |
+| R10 | Capacity | Valid input with unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |
 | R11 | Traversal benchmark | Increasing ASCII, CJK, emoji and mixed data; arrays, iteration, folds, early and full cursor reads | Same visited units; constant auxiliary live space except materialized arrays; record time, allocations and peak memory |
 | R12 | Index benchmark | 10,000 random span queries on long text, direct and indexed | Equal results; separate build, query, copy and memory costs |
 | R13 | Case benchmark | Plain text, dense İ and contextual Greek | Same output; report time, allocations and retained mapping size separately |
