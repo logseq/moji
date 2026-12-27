@@ -1,6 +1,6 @@
 # Moji acceptance checklist
 
-These 164 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
+These 165 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
 variant on Native and Melange unless target-specific. Use the shared vectors
 for encoding, measuring, conversion, segmentation and indexing.
 
@@ -188,6 +188,7 @@ Unless marked otherwise, example spans use UTF-16 units. Check projection in all
 | K11 | project (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
 | K12 | project (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
 | K13 | Conformance | UnicodeData.txt, SpecialCasing.txt and CaseFolding.txt | Full default mappings including language-independent context; use C/F and exclude T/S for folding |
+| K14 | mapped lowercase, NFKC and accent removal | E + 0301 + X + FB03; a + 0327 + 0301 | Recover X and the accented E; Exact rejects partial ligatures and overlapping source ranges |
 
 ## S Space
 

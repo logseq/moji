@@ -44,6 +44,19 @@ For highlights, search the output
 of `Case.lowercase_mapped` and use `Case.project ~mode:Case.Cover metric mapped hit` to
 recover the original range in the same metric. Use `Case.Exact` to reject partial expansions.
 
+Keep the mapping through every search transform. For example:
+
+```ocaml
+let search_key text =
+  Moji.Case.lowercase_mapped text
+  |> Moji.Case.normalize_mapped Moji.Normalize.NFKC
+  |> Moji.Case.remove_accents_mapped
+```
+
+Search `Case.output` of this mapping, not the original text. For an E
+followed by U+0301 and x, the key is `ex`. The x projects to the third
+source scalar. The e projects to the E and its accent together.
+
 See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
 for error precedence and capacity limits.
 

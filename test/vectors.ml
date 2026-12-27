@@ -524,6 +524,23 @@ let () =
     test Exact exact
   in
   let both id t a b result = projection id t a b result result in
+  let normalized xs = normalize_mapped Normalize.NFKC (mapped xs) in
+  let search = remove_accents_mapped (normalized [|0x45; 0x301; 0x58; 0xfb03|]) in
+  expect "K14" [|0x65; 0x78; 0x66; 0x66; 0x69|] (output search);
+  let verify metric accent_stop x_stop ligature_stop =
+    let hit mode a b = project ~mode metric search (range metric a b) in
+    check "K14 accent" (hit Exact 0 1 = Ok (range metric 0 accent_stop));
+    check "K14 x" (hit Exact 1 2 = Ok (range metric accent_stop x_stop));
+    check "K14 partial" (hit Exact 2 3 = Error Inside_expansion);
+    check "K14 cover" (hit Cover 2 3 = Ok (range metric x_stop ligature_stop));
+    check "K14 whole" (hit Exact 2 5 = Ok (range metric x_stop ligature_stop))
+  in
+  verify Bytes 3 4 7;
+  verify Units 2 3 4;
+  verify Scalars 2 3 4;
+  let reordered = normalized [|0x61; 0x327; 0x301|] in
+  projection "K14" reordered 0 1 (Ok (0, 3)) (Error Inside_expansion);
+  both "K14" reordered 0 2 (Ok (0, 3));
   both "K07" twice 4 5 (Ok (2, 3));
   both "K07" twice 0 2 (Ok (0, 1));
   both "K07" twice 0 5 (Ok (0, 3));
