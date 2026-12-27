@@ -13,6 +13,9 @@ val unicode_version : string
 (** The version governing the semantics, ["17.0.0"], not the host version. *)
 
 type t
+(** A well-formed JavaScript string. Valid host input is reused, and exporting
+    to the same host returns that string directly without transcoding. *)
+
 type utf8
 type utf16
 type scalar
@@ -51,8 +54,8 @@ type error =
     endpoint within a scalar with [Inside_scalar]. The end itself is valid.
     These checks also apply to identity conversions, empty spans and indexes. *)
 
-val offset : 'u metric -> int -> ('u offset, error) result
-val length : 'u metric -> int -> ('u length, error) result
+val offset_of_int : 'u metric -> int -> ('u offset, error) result
+val length_of_int : 'u metric -> int -> ('u length, error) result
 (** Both numeric constructors return [Negative n] for a negative input [n]. *)
 
 val offset_to_int : 'u offset -> int
@@ -147,12 +150,6 @@ module Utf16 : sig
   (** Visit UTF-16 units from left to right in constant auxiliary space,
       high surrogate first. Empty text returns the initial accumulator.
       For side effects, use [fold_units (fun () u -> visit u) () text]. *)
-
-  type cursor
-  val cursor : t -> cursor
-  val next : cursor -> int option
-  (** Each cursor is independent and mutable. Advance one unit at a time
-      in constant auxiliary space. Repeated reads after exhaustion return [None]. *)
 end
 
 (** {1 Slicing, conversion and indexing} *)
@@ -161,9 +158,28 @@ val slice : 'u metric -> t -> 'u span -> (t, error) result
 val convert :
   src:'a metric -> dst:'b metric -> t -> 'a offset -> ('b offset, error) result
 
-val truncate : ?max_bytes:utf8 length -> ?max_units:utf16 length -> t -> t
-(** Return the longest scalar-aligned prefix satisfying all supplied limits.
-    With neither limit return the input. A grapheme cluster may be split. *)
+type grapheme
+type column
+
+val grapheme_length : int -> (grapheme length, error) result
+val column_length : int -> (column length, error) result
+(** Both constructors reject negative counts with [Error (Negative n)]. *)
+
+val truncate :
+  ?preserve_graphemes:bool ->
+  ?max_bytes:utf8 length -> ?max_units:utf16 length -> ?max_scalars:scalar length ->
+  ?max_graphemes:grapheme length -> ?max_columns:column length -> t -> t
+(** Return the longest prefix that fits every limit, or the input without limits.
+    Byte, unit and scalar limits alone can split a grapheme but never a scalar.
+    Set [preserve_graphemes] to true to keep whole extended graphemes.
+    It defaults to false. Grapheme and column limits always keep whole
+    graphemes, even when the flag is false.
+
+    Columns estimate terminal width without interpreting tabs or escape sequences.
+    Each cluster costs the maximum width of its scalars. Marks, controls, format
+    characters and line and paragraph separators cost zero. East Asian wide
+    and fullwidth characters, default emoji and standardized emoji presentation
+    sequences with U+FE0F cost two. Other scalars cost one. *)
 
 module Index : sig
   type index
@@ -196,24 +212,49 @@ module Case : sig
 
   type mapped
   val lowercase_mapped : t -> mapped
+  val normalize_mapped : Normalize.form -> mapped -> mapped
+  (** Normalize the current output and retain its original source ranges. *)
+
+  val remove_accents_mapped : mapped -> mapped
+  (** Canonically decompose, discard scalars with nonzero canonical combining
+      class, then recompose. Removed marks extend the preceding starter's
+      source range. Leading marks have no starter and are dropped. *)
+
   val source : mapped -> t
   val output : mapped -> t
-  (** [source] returns the original input. [output] equals [lowercase] on that input. *)
+  (** [source] returns the original input. [output] returns the current transformed text. *)
 
   type projection = Cover | Exact
 
-  val project :
-    mode:projection -> mapped -> utf16 span -> (utf16 span, error) result
+  type 'u output_span
+  type 'u source_span
+
+  val output_span :
+    start:'u offset -> stop:'u offset -> ('u output_span, error) result
+  (** Build a search hit in output coordinates. Reject reversed endpoints.
+      The caller must use offsets from the same mapped output. *)
+
+  val project_to_source :
+    mode:projection -> 'u metric -> mapped -> output_span:'u output_span ->
+    ('u source_span, error) result
   (** Map a nonempty span in [output] to the smallest span in [source]
-      covering all contributing scalars. [Cover] includes the whole source
+      covering all contributing scalars, in the same metric.
+      [Cover] includes the whole source
       scalar even for a partial match of its expansion. [Exact] instead
-      returns [Inside_expansion] if either endpoint splits an expansion.
+      returns [Inside_expansion] if the source range overlaps any
+      output outside the match, including after canonical reordering.
       For example, matching only the i in the lowercase expansion of U+0130
       covers U+0130 in [Cover] mode and fails in [Exact] mode.
 
       Check bounds, then scalar boundaries, then reject empty spans with
       [Empty_match] before checking expansion boundaries. Neither mode
       undoes transformations performed before [lowercase_mapped]. *)
+
+  val source_offsets : 'u source_span -> 'u offset * 'u offset
+  (** Return the inclusive start and exclusive stop for highlighting. *)
+
+  val slice_source : 'u source_span -> t
+  (** Slice the original text retained by the projected span. *)
 end
 
 module Space : sig
@@ -234,9 +275,37 @@ module Grapheme : sig
   val iter : 'u metric -> ('u span -> unit) -> t -> unit
   (** Visit every nonempty cluster span in text order. *)
 
-  val next : 'u metric -> t -> 'u offset -> ('u offset option, error) result
-  val prev : 'u metric -> t -> 'u offset -> ('u offset option, error) result
-  (** Find the nearest strictly later or earlier cluster boundary from any
-      scalar boundary, even inside a cluster. Return [Ok None] when no such
-      boundary exists in that direction. *)
+  val count : t -> int
+  (** Count clusters without building a cursor. *)
+end
+
+module Cursor : sig
+  type (_, _) step =
+    | Bytes : (utf8, utf8) step
+    | Units : (utf16, utf16) step
+    | Scalars : (scalar, scalar) step
+    | Graphemes : 'u metric -> (grapheme, 'u) step
+
+  type ('step, 'coord) cursor
+  (** Immutable position bound to one text, step and coordinate type. Grapheme cursors build
+      and share a linear-size boundary index. Other cursors start in constant
+      time and space. Movement and lookup take constant time. *)
+
+  val start : ('s, 'u) step -> t -> ('s, 'u) cursor
+  val at : ('s, 'u) step -> t -> 'u offset -> (('s, 'u) cursor, error) result
+  (** Start at zero or seek to a checked scalar boundary in linear time.
+      A grapheme cursor can start inside a cluster. *)
+
+  val next : ('s, 'u) cursor -> ('s, 'u) cursor option
+  val previous : ('s, 'u) cursor -> ('s, 'u) cursor option
+  (** Return a new cursor one step away, or [None] at the corresponding end.
+      Grapheme steps go to the nearest strictly later or earlier boundary. *)
+
+  val position : ('s, 'u) cursor -> ('u offset, error) result
+  (** Read the offset in the coordinate type fixed at creation. Use [convert]
+      explicitly for another metric. Inside a scalar, [convert], [slice] and
+      [at] reject the offset with [Error Inside_scalar]. *)
+
+  val unit_at : (utf16, utf16) cursor -> int option
+  (** Read the current UTF-16 code unit without moving, or [None] at end. *)
 end

@@ -1,6 +1,6 @@
 # Moji acceptance checklist
 
-These 164 groups describe expected behavior, not executed tests. Cover every listed
+These 166 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
 variant on Native and Melange unless target-specific. Use the shared vectors
 for encoding, measuring, conversion, segmentation and indexing.
 
@@ -19,9 +19,9 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T04 | advance | Two offsets, reversed argument roles or mixed units | Reject |
 | T05 | slice, Index.slice | Byte span with Units; scalar span with Bytes | Reject |
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
-| T07 | truncate | Pass a unit length or byte offset as max_bytes, or a byte length as max_units | Reject |
-| T08 | Case.project | Byte or scalar spans in either mode; omit ~mode in a fully applied call expecting a result | Reject; a unit span from another text is not statically distinguishable |
-| T09 | Grapheme.next, prev, iter | Mismatch input offset or callback span with chosen metric | Reject |
+| T07 | truncate | Pass a unit length or byte offset as max_bytes, a byte length as max_units, or mix up scalar, grapheme and column lengths | Reject |
+| T08 | Case.project_to_source, slice_source | Mix output, source and ordinary spans; span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
+| T09 | Cursor.at, position, next, previous, unit_at; Grapheme.iter | Mismatch seek or position with cursor coordinates or callback span with selected metric; change step or coordinate type during movement, read a unit from a byte cursor or move an offset | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
 | T12 | Top-level conversions | Refer to of_string, of_string_lossy, to_string or their JS equivalents directly under Moji | Reject on both targets |
@@ -33,15 +33,15 @@ for encoding, measuring, conversion, segmentation and indexing.
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
 | C01 | unicode_version | Both targets under different locales | 17.0.0 |
-| C02 | offset, length | Each metric with -1 and min_int | Negative carrying the input |
+| C02 | offset_of_int, length_of_int | Each metric with -1 and min_int | Negative carrying the input |
 | C03 | offset_to_int, length_to_int | Construct and read 0, 1, max_int in each metric | Same number, no text validation |
 | C04 | advance | 0+0, 3+4, max_int+0, max_int+1 | 0, 7, max_int, Overflow |
 | C05 | distance, span | 2 to 5, 2 to 2, 5 to 2 | Lengths 3, 0, Reversed; spans [2,5), [2,2), Reversed |
 | C06 | distance, advance | Every ordered pair including 0 to max_int | Advancing by the distance recovers the end |
-| C07 | Native Utf8.of_string/to_string; Melange Utf16.of_js_string/to_js_string | Empty, NUL, CRLF, leading and internal FEFF, decomposed accents | Exact round trip, preserving line endings and BOM |
+| C07 | Native Utf8.of_string/to_string; Melange Utf16.of_js_string/to_js_string | Empty, NUL, CRLF, leading and internal FEFF, decomposed accents | Store the host string itself and return it directly, preserving line endings and BOM |
 | C08 | Utf8.of_string, of_string_lossy | Native: 41 FF 42 | Invalid_utf8@1; lossy A�B |
 | C09 | Utf16.of_js_string, of_js_string_lossy | Melange: 0041 D800 0042 | Invalid_utf16@1; lossy A�B |
-| C10 | Utf8.of_string_lossy or Utf16.of_js_string_lossy | All well-formed runtime strings on the corresponding target | Equal to strict decoding |
+| C10 | Utf8.of_string_lossy or Utf16.of_js_string_lossy | All well-formed runtime strings on the corresponding target | Reuse the original host string as in strict decoding |
 | C11 | of_scalar, iter | 0000, 007F, 0080, 07FF, 0800, D7FF, E000, FFFF, 10000, 10FFFF | One visit with the original value, including noncharacters |
 | C12 | iter | Empty; A中😀 | No visits; 0041, 4E2D, 1F600 in order |
 | C13 | append | Empty on either side; e then 0301; A then FEFF B | Identity; two scalars; internal BOM retained |
@@ -133,7 +133,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | W11 | Unit offset | D83D DE00 DC00 | Invalid_utf16@2; 😀� |
 | W12 | Ownership | Overwrite source or output array | Text and later exports unchanged |
 | W13 | fold_units | A😀中; empty | A unit accumulator visits 0041 D83D DE00 4E2D in order; a count starting at 7 yields 11; empty input makes no calls and returns the initial accumulator |
-| W14 | cursor, next | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
+| W14 | Cursor.start Units, unit_at, next | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
 | W15 | Traversal equivalence | All V vectors and long strings, pausing and resuming cursors | Fold and cursor agree with to_units without skips or repeats |
 
 ## P Slicing, conversion and indexing
@@ -156,6 +156,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | P14 | truncate | 200 copies of A then 😀; 50 copies of 😀; both limited to (200,160) | 160 copies of A; 50 copies of 😀 |
 | P15 | Index.create, Index.text | Empty, ASCII, mixed and repeated content; interleave indexes | Original text for each; independent queries |
 | P16 | Index.convert, Index.slice | Repeat all conversion and slicing cases in forward, reverse and random order | Identical results and error precedence to direct operations |
+| P17 | truncate | e + 0301, 中, woman technologist, heart + FE0F. Limit by scalar, grapheme or column, alone or with a tighter limit | One scalar keeps e by default. With preserve_graphemes, one byte keeps nothing and five scalars keep only the accented e and 中. One grapheme keeps the accent too. Column limits 4, 6 and 7 retain 2, 3 and 4 whole clusters. Mixed limits never split a cluster when a grapheme or column limit applies. |
 
 ## N Normalize
 
@@ -171,6 +172,8 @@ for encoding, measuring, conversion, segmentation and indexing.
 
 ## K Case mapping and projection
 
+Unless marked otherwise, example spans use UTF-16 units. Check projection in all three metrics.
+
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
 | K01 | lowercase, uppercase, fold | Empty, ASCII, CJK, 😀, NUL | Only ASCII letters change as appropriate |
@@ -179,13 +182,14 @@ for encoding, measuring, conversion, segmentation and indexing.
 | K04 | uppercase, fold | ß and ﬃ | SS and FFI; ss and ffi |
 | K05 | fold | Σ, σ, ς; İ; é vs e + 0301 | All three become σ; i + 0307; final pair remains distinct |
 | K06 | source, output | İİx, empty and V vectors | Source unchanged; output equals whole-text lowercase, first output i + 0307 + i + 0307 + x |
-| K07 | project (Cover and Exact) | Output of İİx at [4,5), [0,2), [0,5) | Both give [2,3), [0,1), [0,3) |
-| K08 | project (Cover and Exact) | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); Exact always Inside_expansion |
-| K09 | project (Cover and Exact) | Output of İİx at [1,3) | Cover [0,2); Exact Inside_expansion |
-| K10 | project (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
-| K11 | project (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
-| K12 | project (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
+| K07 | project_to_source (Cover and Exact) | Output of İİx at [4,5), [0,2), [0,5); slice projected [2,3) from lowercase İxy | Both give [2,3), [0,1), [0,3); slice returns x, not y |
+| K08 | project_to_source (Cover and Exact) | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); Exact always Inside_expansion |
+| K09 | project_to_source (Cover and Exact) | Output of İİx at [1,3) | Cover [0,2); Exact Inside_expansion |
+| K10 | project_to_source (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
+| K11 | project_to_source (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
+| K12 | project_to_source (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
 | K13 | Conformance | UnicodeData.txt, SpecialCasing.txt and CaseFolding.txt | Full default mappings including language-independent context; use C/F and exclude T/S for folding |
+| K14 | mapped lowercase, NFKC and accent removal | E + 0301 + X + FB03; a + 0327 + 0301 | Recover X and the accented E; Exact rejects partial ligatures and overlapping source ranges |
 
 ## S Space
 
@@ -199,20 +203,21 @@ for encoding, measuring, conversion, segmentation and indexing.
 | S06 | trim, is_blank | Empty, only whitespace, whitespace enclosing 200B | First two trim to empty and are blank; last retains 200B and is not blank |
 | S07 | Property coverage | Every scalar against White_Space in PropList.txt | Unicode policy matches exactly; Ecmascript removes 0085 and adds FEFF |
 
-## G Grapheme
+## G Grapheme and cursor movement
 
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
-| G01 | iter, next, prev | Empty at 0 | No callback; None in both directions |
-| G02 | iter | A👨‍👩‍👧‍👦B | Boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
-| G03 | next, prev | e + 0301 from S:1 | Next 2, previous 0 |
-| G04 | next, prev | A😀B from U:1 and 3; outward from start or end | (3,0), (4,1); None outward |
-| G05 | next, prev | 😀 at B:1,2,3 and U:1; S:2 | Inside_scalar for the first two groups; Out_of_bounds for the last |
+| G00 | Cursor.next, previous, position | A😀B by byte, unit and scalar | Visit every offset in both directions; interior seeks give Inside_scalar; original cursor unchanged |
+| G01 | count, iter, start, next, previous | Empty at 0 | Zero clusters; no callback; None in both directions |
+| G02 | count, iter, position | A👨‍👩‍👧‍👦B | Three clusters; same cursor boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
+| G03 | at, next, previous | e + 0301 from S:1 | Next 2, previous 0; input cursor stays at 1 |
+| G04 | next, previous | A😀B from U:1 and 3; outward from start or end | (3,0), (4,1); None outward |
+| G05 | at | 😀 at B:1,2,3 and U:1; S:2 | Inside_scalar for the first two groups; Out_of_bounds for the last |
 | G06 | iter | CR LF; CR A LF; NUL then a combining mark | 1, 3, 2 clusters |
 | G07 | iter | Three and four consecutive regional indicators | S:[0,2) [2,3) and [0,2) [2,4) |
 | G08 | iter | 👍🏽; ✈️; 1️⃣; 1100 1161 11A8; 0915 094D 0937 | One cluster each |
 | G09 | iter | Two leading combining marks followed by A; 0600 followed by A | Two clusters; one cluster |
-| G10 | Conformance | Every auxiliary/GraphemeBreakTest.txt record in all three metrics | Exact boundaries; from every scalar boundary next and prev find the nearest strictly later and earlier boundaries |
+| G10 | Conformance | Every auxiliary/GraphemeBreakTest.txt record in all three metrics | Exact boundaries; from every scalar boundary next and previous find the nearest strictly later and earlier boundaries |
 
 ## R Cross-target properties and performance
 
@@ -224,7 +229,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | R04 | Truncation | Arbitrary text and one or both limits | Scalar prefix satisfies all limits; next scalar would exceed one; idempotent |
 | R05 | Streaming | Arbitrary byte streams, random partitions, incomplete suffixes and empty chunks within capacity | Same absolute first error or concatenated output as decode; lossy whole decoding follows maximal subparts |
 | R06 | Unit arrays | Arbitrary integers including malformed surrogates and out-of-range values | Strict first error; well-formed lossy output; agreement on valid inputs |
-| R07 | Mapping | Arbitrary text and valid nonempty output spans | Output equals lowercase; Cover returns the minimal span of all contributors; Exact agrees unless an endpoint splits an expansion |
+| R07 | Mapping | Lowercase arbitrary text; combine seeded fragments with NFKC expansion, composition, mark reordering and accent removal. Check every nonempty scalar-aligned output span in each metric. | Cover returns the minimal span of all contributors; Exact agrees unless a linear scan finds an outside output overlapping that span |
 | R08 | Whitespace and clusters | Both policies, every metric, arbitrary text | Trimming is idempotent; default trim is empty iff blank; clusters partition text; forward and reverse boundary walks agree |
 | R09 | Parity | Identical explicit bytes, units and scalars across host versions and locales within shared capacity | Same scalars, errors, offsets, spans and properties; no host-version exclusions |
 | R10 | Capacity | Valid input with unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |

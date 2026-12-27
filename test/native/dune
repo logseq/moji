@@ -1,0 +1,8 @@
+(copy_files ../*.ml)
+(copy_files ../../shared/base.ml)
+(copy_files ../../shared/codecs.ml)
+(copy_files ../../native/storage.ml)
+
+(executables
+ (names run bench)
+ (libraries moji unix))

@@ -1,0 +1,11 @@
+(copy_files ../*.ml)
+(copy_files ../../shared/base.ml)
+(copy_files ../../shared/codecs.ml)
+(copy_files ../../melange/storage.ml)
+
+(melange.emit
+ (target js)
+ (alias js)
+ (module_systems commonjs)
+ (libraries moji-melange melange.node melange.js)
+ (preprocess (pps melange.ppx)))
