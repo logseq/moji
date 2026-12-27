@@ -63,6 +63,21 @@ let casing label text =
   let mapping = time (label ^ "/mapping") (fun () -> Case.lowercase_mapped text) in
   assert (equal lower (Case.output mapping))
 
+let exact_batch n =
+  let text = make (2 * n) [|0x45; 0x301|] in
+  let pos i = Result.get_ok (offset_of_int Scalars i) in
+  let mapped = Case.lowercase_mapped text
+      |> Case.normalize_mapped Normalize.NFKC
+      |> Case.remove_accents_mapped in
+  time ("exact/" ^ string_of_int n) (fun () ->
+      for i = 0 to n - 1 do
+        let output_span = Result.get_ok
+            (Case.output_span ~start:(pos i) ~stop:(pos (i + 1))) in
+        let hit = Result.get_ok
+            (Case.project_to_source ~mode:Case.Exact Scalars mapped ~output_span) in
+        assert (Case.source_offsets hit = (pos (2 * i), pos (2 * i + 2)))
+      done)
+
 let stream text =
   let bytes = Utf8.encode text in
   let n = Bytes.length bytes in
@@ -89,6 +104,7 @@ let stream text =
   feed "stream/irregular" (fun i -> 1 + i mod 7919)
 
 let () =
+  List.iter exact_batch [4096; 8192; 16384];
   let mixed = [|65; 0x4e2d; 0xd83d; 0xde00|] in
   List.iter (fun n ->
       List.iter (fun (name, pattern) ->
