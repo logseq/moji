@@ -87,7 +87,17 @@ end
 
 module Case = struct
   type origins = Lowercase of int array | Ranges of scalar span array
-  type mapped = { source : t; output : t; origins : origins }
+  type coordinates = Scan | Indexed of int array * int array
+  type mapped = {
+    source : t;
+    output : t;
+    origins : origins;
+    bytes : coordinates option Atomic.t;
+    units : coordinates option Atomic.t;
+  }
+
+  let mapped source output origins =
+    { source; output; origins; bytes = Atomic.make None; units = Atomic.make None }
   type projection = Cover | Exact
 
   let source m = m.source
@@ -130,7 +140,7 @@ module Case = struct
   let lowercase_mapped source =
     let owners = Dynarray.create () in
     let output = map ~owners Lower source in
-    { source; output; origins = Lowercase (Dynarray.to_array owners) }
+    mapped source output (Lowercase (Dynarray.to_array owners))
 
   let annotated m =
     Array.mapi (fun i cp ->
@@ -142,7 +152,7 @@ module Case = struct
 
   let collect m items =
     let output, ranges = Array.split items in
-    { source = m.source; output; origins = Ranges ranges }
+    mapped m.source output (Ranges ranges)
 
   let union a b = { start = min a.start b.start; stop = max a.stop b.stop }
   let combine (_, a) (_, b) cp = cp, union a b
@@ -193,15 +203,39 @@ module Case = struct
 
   let output_span = span
 
+  let coordinates : type u. u metric -> mapped -> coordinates = fun metric m ->
+    let cached slot =
+      match Atomic.get slot with
+      | Some index -> index
+      | None ->
+          let index =
+            try Indexed (Index.boundaries metric m.output, Index.boundaries metric m.source)
+            (* A full count can overflow even when the requested prefix fits. *)
+            with Invalid_argument _ -> Scan
+          in
+          Atomic.set slot (Some index);
+          index
+    in
+    match metric with
+    | Scalars -> Scan
+    | Bytes -> cached m.bytes
+    | Units -> cached m.units
+
   let project_to_source ~mode metric m ~output_span:span =
     let ( let* ) = Result.bind in
-    let index = convert ~src:metric ~dst:Scalars m.output in
+    let index, source_offset =
+      match coordinates metric m with
+      | Scan ->
+          convert ~src:metric ~dst:Scalars m.output,
+          convert ~src:Scalars ~dst:metric m.source
+      | Indexed (output, source) ->
+          Index.find output, (fun i -> Ok (if i = 0 then 0 else source.(i - 1)))
+    in
     let* stop = index span.stop in
     let* start = index span.start in
     if start = stop then Error Empty_match
     else
       let* origin = original mode m.origins start stop in
-      let source_offset = convert ~src:Scalars ~dst:metric m.source in
       let* start = source_offset origin.start in
       let* stop = source_offset origin.stop in
       Ok { text = m.source; origin; bounds = { start; stop } }
