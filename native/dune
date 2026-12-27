@@ -1,5 +1,8 @@
 (copy_files ../shared/*.ml)
+(copy_files ../shared/moji_intf.mli)
 
 (library
+ (private_modules moji_intf)
+ (modules_without_implementation moji_intf)
  (name moji)
  (public_name moji))

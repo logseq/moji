@@ -11,11 +11,18 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ocaml-nox
       - name: Compare shared signatures without runtime string adapters
         run: |
-          ocamlc -i native/moji.mli > native.sig
-          ocamlc -i melange/moji.mli > melange.sig
-          sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native.shared
-          sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange.shared
-          diff -u native.shared melange.shared
+          ocamlc -c shared/moji_intf.mli
+          ocamlc -I shared -i native/moji.mli > native.sig
+          ocamlc -I shared -i melange/moji.mli > melange.sig
+          sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native_api.mli
+          sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange_api.mli
+          # Extending a module moves it to the end of the signature.
+          # Check both directions without depending on declaration order.
+          cat > parity.ml <<'EOF'
+          module Native_as_melange : module type of Melange_api = Native_api
+          module Melange_as_native : module type of Native_api = Melange_api
+          EOF
+          ocamlc -c native_api.mli melange_api.mli parity.ml
 
   acceptance:
     runs-on: ubuntu-24.04

@@ -162,8 +162,10 @@ source [2, 4): 3 UTF-8 bytes
   clusters, even with a tighter byte budget. Columns estimate terminal width,
   not pixels.
 
-See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
-for all signatures, error precedence and capacity limits.
+Both targets include the [shared contract](shared/moji_intf.mli) for signatures,
+error precedence and capacity limits. [Native](native/moji.mli) extends `Utf8`
+with OCaml string adapters; [Melange](melange/moji.mli) extends `Utf16` with
+JavaScript string adapters.
 
 ## Verify the package
 
