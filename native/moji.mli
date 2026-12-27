@@ -141,10 +141,10 @@ module Utf16 : sig
       BMP value, an extra unit gives [Invalid_utf16] at 1, or [Invalid_unit]
       at 1 if the extra integer is out of range. *)
 
-  val iter_units : (int -> unit) -> t -> unit
   val fold_units : ('a -> int -> 'a) -> 'a -> t -> 'a
-  (** Both traversals use constant auxiliary space, visiting units left to
-      right, high surrogate first. Folding starts with the supplied accumulator. *)
+  (** Visit UTF-16 units from left to right in constant auxiliary space,
+      high surrogate first. Empty text returns the initial accumulator.
+      For side effects, use [fold_units (fun () u -> visit u) () text]. *)
 
   type cursor
   val cursor : t -> cursor
@@ -198,18 +198,20 @@ module Case : sig
   val output : mapped -> t
   (** [source] returns the original input. [output] equals [lowercase] on that input. *)
 
-  val project :
-    mapped -> utf16 span -> (utf16 span, error) result
-  (** Interpret the span in [output]. Return the smallest [source] span
-      covering all contributing scalars. Check bounds and scalar boundaries
-      before rejecting an empty span with [Empty_match]. Either part of the
-      expansion of U+0130 covers the entire source scalar. This does not undo
-      any transformation performed before [lowercase_mapped]. *)
+  type projection = Cover | Exact
 
-  val project_exact :
-    mapped -> utf16 span -> (utf16 span, error) result
-  (** Like [project], but reject either endpoint inside the expansion of one
-      source scalar with [Inside_expansion]. [Empty_match] takes precedence. *)
+  val project :
+    mode:projection -> mapped -> utf16 span -> (utf16 span, error) result
+  (** Map a nonempty span in [output] to the smallest span in [source]
+      covering all contributing scalars. [Cover] includes the whole source
+      scalar even for a partial match of its expansion. [Exact] instead
+      returns [Inside_expansion] if either endpoint splits an expansion.
+      For example, matching only the i in the lowercase expansion of U+0130
+      covers U+0130 in [Cover] mode and fails in [Exact] mode.
+
+      Check bounds, then scalar boundaries, then reject empty spans with
+      [Empty_match] before checking expansion boundaries. Neither mode
+      undoes transformations performed before [lowercase_mapped]. *)
 end
 
 module Space : sig

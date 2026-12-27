@@ -1,0 +1,18 @@
+name: Interfaces
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ocaml-nox
+      - name: Compare shared signatures without runtime string adapters
+        run: |
+          ocamlc -i native/moji.mli > native.sig
+          ocamlc -i melange/moji.mli > melange.sig
+          sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native.shared
+          sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange.shared
+          diff -u native.shared melange.shared

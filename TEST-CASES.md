@@ -20,7 +20,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T05 | slice, Index.slice | Byte span with Units; scalar span with Bytes | Reject |
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
 | T07 | truncate | Pass a unit length or byte offset as max_bytes, or a byte length as max_units | Reject |
-| T08 | Case.project, project_exact | Byte or scalar spans | Reject; a unit span from another text is not statically distinguishable |
+| T08 | Case.project | Byte or scalar spans in either mode; omit ~mode in a fully applied call expecting a result | Reject; a unit span from another text is not statically distinguishable |
 | T09 | Grapheme.next, prev, iter | Mismatch input offset or callback span with chosen metric | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
@@ -132,9 +132,9 @@ for encoding, measuring, conversion, segmentation and indexing.
 | W10 | Mixed failures | D800 then -1; -1 then D800 | Invalid_utf16@0; Invalid_unit at 0; both lossy results �� |
 | W11 | Unit offset | D83D DE00 DC00 | Invalid_utf16@2; 😀� |
 | W12 | Ownership | Overwrite source or output array | Text and later exports unchanged |
-| W13 | iter_units, fold_units | A😀中; empty | 0041 D83D DE00 4E2D in order; zero callbacks and original accumulator |
+| W13 | fold_units | A😀中; empty | A unit accumulator visits 0041 D83D DE00 4E2D in order; a count starting at 7 yields 11; empty input makes no calls and returns the initial accumulator |
 | W14 | cursor, next | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
-| W15 | Traversal equivalence | All V vectors and long strings, pausing and resuming cursors | All traversals agree with to_units without skips or repeats |
+| W15 | Traversal equivalence | All V vectors and long strings, pausing and resuming cursors | Fold and cursor agree with to_units without skips or repeats |
 
 ## P Slicing, conversion and indexing
 
@@ -179,12 +179,12 @@ for encoding, measuring, conversion, segmentation and indexing.
 | K04 | uppercase, fold | ß and ﬃ | SS and FFI; ss and ffi |
 | K05 | fold | Σ, σ, ς; İ; é vs e + 0301 | All three become σ; i + 0307; final pair remains distinct |
 | K06 | source, output | İİx, empty and V vectors | Source unchanged; output equals whole-text lowercase, first output i + 0307 + i + 0307 + x |
-| K07 | project, project_exact | Output of İİx at [4,5), [0,2), [0,5) | Both give [2,3), [0,1), [0,3) |
-| K08 | project, project_exact | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); exact always Inside_expansion |
-| K09 | project, project_exact | Output of İİx at [1,3) | Cover [0,2); exact Inside_expansion |
-| K10 | project, project_exact | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
-| K11 | project, project_exact | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
-| K12 | project, project_exact | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
+| K07 | project (Cover and Exact) | Output of İİx at [4,5), [0,2), [0,5) | Both give [2,3), [0,1), [0,3) |
+| K08 | project (Cover and Exact) | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); Exact always Inside_expansion |
+| K09 | project (Cover and Exact) | Output of İİx at [1,3) | Cover [0,2); Exact Inside_expansion |
+| K10 | project (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
+| K11 | project (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
+| K12 | project (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
 | K13 | Conformance | UnicodeData.txt, SpecialCasing.txt and CaseFolding.txt | Full default mappings including language-independent context; use C/F and exclude T/S for folding |
 
 ## S Space
@@ -224,11 +224,11 @@ for encoding, measuring, conversion, segmentation and indexing.
 | R04 | Truncation | Arbitrary text and one or both limits | Scalar prefix satisfies all limits; next scalar would exceed one; idempotent |
 | R05 | Streaming | Arbitrary byte streams, random partitions, incomplete suffixes and empty chunks within capacity | Same absolute first error or concatenated output as decode; lossy whole decoding follows maximal subparts |
 | R06 | Unit arrays | Arbitrary integers including malformed surrogates and out-of-range values | Strict first error; well-formed lossy output; agreement on valid inputs |
-| R07 | Mapping | Arbitrary text and valid nonempty output spans | Output equals lowercase; successful exact projection equals minimal cover of all contributors |
+| R07 | Mapping | Arbitrary text and valid nonempty output spans | Output equals lowercase; Cover returns the minimal span of all contributors; Exact agrees unless an endpoint splits an expansion |
 | R08 | Whitespace and clusters | Both policies, every metric, arbitrary text | Trimming is idempotent; default trim is empty iff blank; clusters partition text; forward and reverse boundary walks agree |
 | R09 | Parity | Identical explicit bytes, units and scalars across host versions and locales within shared capacity | Same scalars, errors, offsets, spans and properties; no host-version exclusions |
 | R10 | Capacity | Valid input with unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |
-| R11 | Traversal benchmark | Increasing ASCII, CJK, emoji and mixed data; arrays, iteration, folds, early and full cursor reads | Same visited units; constant auxiliary live space except materialized arrays; record time, allocations and peak memory |
+| R11 | Traversal benchmark | Increasing ASCII, CJK, emoji and mixed data; arrays, folds with unit and numeric accumulators, early and full cursor reads | Same visited units; constant auxiliary live space except materialized arrays; record time, allocations and peak memory |
 | R12 | Index benchmark | 10,000 random span queries on long text, direct and indexed | Equal results; separate build, query, copy and memory costs |
 | R13 | Case benchmark | Plain text, dense İ and contextual Greek | Same output; report time, allocations and retained mapping size separately |
 | R14 | Streaming benchmark | Same large input whole and in single-byte, 4 KiB and irregular chunks | Same output; record throughput and peak space; retain at most three pending bytes, no input history |
