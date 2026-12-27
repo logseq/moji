@@ -40,6 +40,11 @@ Each move shares the boundary index and leaves the old cursor unchanged.
 Read a position with `Grapheme.position Bytes cursor` or another metric.
 Use `Grapheme.iter` or `Grapheme.count` for one pass without the index.
 
+Combine `truncate` limits for bytes, UTF-16 units, scalars, graphemes and
+terminal columns. Use `grapheme_length` and `column_length` for the last two.
+Either one keeps whole clusters even when another limit is tighter. Column
+width is an estimate, not a measurement of rendered text.
+
 For highlights, search the output
 of `Case.lowercase_mapped` and use `Case.project ~mode:Case.Cover metric mapped hit` to
 recover the original range in the same metric. Use `Case.Exact` to reject partial expansions.

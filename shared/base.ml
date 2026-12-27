@@ -27,7 +27,8 @@ type error =
   | Decoder_closed
 
 let unicode_version = "17.0.0"
-let offset _ n = if n < 0 then Error (Negative n) else Ok n
+let nonnegative n = if n < 0 then Error (Negative n) else Ok n
+let offset _ = nonnegative
 let length = offset
 let offset_to_int n = n
 let length_to_int n = n
@@ -97,18 +98,20 @@ let extract text locate { start; stop } =
 
 let slice metric text = extract text (locate metric text)
 
-let truncate ?max_bytes ?max_units text =
+let scalar_prefix ?max_bytes ?max_units ?max_scalars text =
+  let size = Array.length text in
+  let limit = min size (Option.value ~default:size max_scalars) in
   let rec loop i bytes units =
-    if i = Array.length text then text
+    if i = limit then i
     else
       let cp = text.(i) in
       let b = if Option.is_some max_bytes then width Bytes cp else 0 in
       let u = if Option.is_some max_units then width Units cp else 0 in
-      if b > bytes || u > units then Array.sub text 0 i
+      if b > bytes || u > units then i
       else loop (i + 1) (bytes - b) (units - u)
   in
   match max_bytes, max_units with
-  | None, None -> text
+  | None, None -> limit
   | _ -> loop 0 (Option.value ~default:0 max_bytes) (Option.value ~default:0 max_units)
 
 module Index = struct

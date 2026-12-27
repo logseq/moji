@@ -307,3 +307,40 @@ module Grapheme = struct
       in
       Some { c with scalar = boundary_at c completed; completed }
 end
+
+type grapheme
+type column
+
+let grapheme_length = nonnegative
+let column_length = nonnegative
+
+let cluster_columns text { start; stop } =
+  let rec loop i columns =
+    if i = stop then columns
+    else match Data.cell_width text.(i) with
+      | Wide -> 2
+      | Emoji_variant when i + 1 < stop && text.(i + 1) = 0xfe0f -> 2
+      | Narrow | Emoji_variant -> loop (i + 1) 1
+      | Zero -> loop (i + 1) columns
+  in
+  loop start 0
+
+let truncate ?max_bytes ?max_units ?max_scalars ?max_graphemes ?max_columns text =
+  let limit = scalar_prefix ?max_bytes ?max_units ?max_scalars text in
+  let prefix n = if n = Array.length text then text else Array.sub text 0 n in
+  match max_graphemes, max_columns with
+  | None, None -> prefix limit
+  | _ ->
+      let remaining = ref (Option.value ~default:max_int max_graphemes) in
+      let columns = ref (Option.value ~default:0 max_columns) in
+      let exception Cut of int in
+      try
+        Grapheme.iter Scalars (fun span ->
+          if span.stop > limit || !remaining = 0 then raise (Cut span.start);
+          decr remaining;
+          if Option.is_some max_columns then (
+            let cost = cluster_columns text span in
+            if cost > !columns then raise (Cut span.start);
+            columns := !columns - cost)) text;
+        text
+      with Cut n -> prefix n

@@ -1599,3 +1599,56 @@ let pictographic = range_lookup (packed 468 "S/S/+X/X/+fK2fK2+SL2SL2+LS2LS2+cS2c
     NXg-+[Xg-]Xg-+fXg-hXg-+KYg-KYg-+MYg-MYg-+RYg-RYg-+YYg-YYg-+]Yg-]Yg-+dYg-Y\\g-+J^g-O`g-+U`g-\\`g-+_\
     `g-Oag-+Sag-Sag-+Uag-Zag-+]ag-iag-+dhg-iig-+VJh-YJh-+RLh-YLh-+dLh-iLh-+RNh-YNh-+XOh-YOh-+fOh-iOh\
     -+LPh-YPh-+cPh-iQh-+VRh-dSh-+fSh-OTh-+QTh-iYh-+b\\h-i\\h-+X]h-iah-+JJi-gii-+")
+
+type cell_width = Narrow | Emoji_variant | Wide | Zero
+let cell_width = range_lookup (packed 1737 "*I-M+M++T+T++Z+c++i-i.-S/S/+W/W/-X/X/+JBYE-MN+SN+-[V+gW+-iW+iW+-KX+LX+-NX+OX+-QX+QX+-JZ+OZ+-ZZ+d\
+    Z+-fZ+fZ+-U\\+i\\+-Z]+Z]+-``+g`+-i`+Na+-Qa+Ra+-Ta+Wa+-Yb+Yb+-[b+[b+-Zc+Td+-Pg+Zg+-Ui+]i+-gi+gi+-`J\
+    ,cJ,-eJ,MK,-OK,QK,-SK,WK,-cL,eL,-ZN,[N,-aN,iN,-TP,MR,-dS,fS,-hS,YT,-[T,aT,-LU,MU,-KV,MV,-fW,fW,-\
+    hW,NX,-QX,RX,-UX,WX,-aX,aX,-LY,MY,-hY,hY,-KZ,MZ,-f[,f[,-h[,L\\,-Q\\,R\\,-U\\,W\\,-[\\,[\\,-Z],[],-_],_]\
+    ,-K^,M^,-f_,f_,-h_,O`,-Q`,S`,-U`,W`,-La,Ma,-da,ia,-Kb,Mb,-fc,fc,-hc,Nd,-Qd,Rd,-Ud,Wd,-_d,ad,-Le,\
+    Me,-Lf,Lf,-hg,Lh,-Ph,Rh,-Th,Wh,-ah,ah,-JJ-NJ--fK-fK--hK-NL--PL-RL--TL-WL--_L-`L--LM-MM--KN-MN--f\
+    O-fO--hO-NP--PP-RP--TP-WP--_P-`P--LQ-MQ--]Q-]Q--JR-MR--eS-fS--hS-NT--PT-RT--TT-WT--aT-aT--LU-MU-\
+    -KV-MV--TX-TX--YX-^X--`X-`X--bX-iX--\\Y-]Y--[[-[[--^[-d[--Q\\-X\\--[_-[_--^_-f_--R`-X`--bb-cb--_c-_\
+    c--ac-ac--cc-cc--hc-ic--[e-Nf--Pf-Qf--Wf-af--cf-fg--Ph-Ph--UK.hK.-`L.cL.-hL.JM.-LM.NM.-QM.WM.-[M\
+    .^M.-LN.WN.-YN.YN.-dN.gN.-JR.iT.,gd.id.-\\b/_b/-\\c/^c/-\\d/]d/-\\e/]e/-^g/]h/-gh/gh/-UJ0YJ0-ON0PN0-\
+    SO0SO0-JS0US0-ZS0eS0-aZ0eZ0-_\\0h\\0-J]0f]0-i]0i]0-Z_0g`0-Ja0Ua0-Jb0Nb0-^c0Nd0-Ue0]e0-Jf0Lf0-Kg0Wg\
+    0-Pi0]i0-NK1aK1-ZP1\\P1-^P1RQ1-WQ1WQ1-^Q1^Q1-aQ1cQ1-JX1iY1-UJ2YJ2-RK2XK2-fK2fK2+SL2SL2+JM2NM2-PM2\
+    YM2-ZP2ZQ2-LS2LS2+cS2cS2+^V2cV2+SW2TW2+db2eb2,Rc2Rc2+Sc2Tc2,Yh2Yh2+Si2Vi2,Wi2Yi2+Zi2Zi2,[i2\\i2+]\
+    i2]i2,bi2di2+LP3LP3+TW3UW3+`W3`W3+JX3JX3+eY3fY3+gY3hY3,JZ3NZ3+XZ3XZ3+[Z3[Z3+^Z3_Z3,bZ3bZ3+gZ3gZ3\
+    +J[3J[3+L[3M[3+P[3P[3+T[3T[3+X[3Y[3+Z[3a[3,b[3d[3+J\\3J\\3+L\\3L\\3+R\\3]\\3,i\\3J]3+M]3M]3+O]3P]3+R]3R\
+    ]3+e]3e]3+h]3h]3+i]3i]3,T^3Y^3,\\^3\\^3+]^3]^3,^^3a^3+c^3c^3+e^3f^3+J_3J_3+K_3K_3,Q_3Q_3+T_3U_3,Z_\
+    3[_3+g_3h_3,N`3O`3,R`3R`3+X`3X`3,Y`3Y`3+[`3[`3+]`3]`3+^`3^`3,Sa3Sa3+Ta3Ta3,Za3[a3+\\a3]a3,^a3^a3+\
+    _a3_a3,aa3ca3+da3da3,ga3ga3,Lb3Lb3+Ob3Ob3,Rb3Sb3+Tb3Ub3,Vb3Wb3+Yb3Yb3+\\b3\\b3+^b3^b3+`b3`b3+gb3gb\
+    3+Kc3Kc3+Rc3Rc3,]c3^c3+Nd3Nd3+Qd3Qd3+Vd3Vd3,Xd3Xd3,]d3_d3,ad3ad3,Me3Ne3+_f3af3,Kg3Kg3+Zg3Zg3,ig3\
+    ig3,^S4_S4+Ob4Qb4+eb4fb4,Zd4Zd4,_d4_d4,YQ5[Q5-iU5iU5-JY5iY5-J^5c^5,e^5]a5,Jb5_h5,Zi5SK6,TK6YK6-Z\
+    K6hK6,KL6`N6,cN6dN6-eN6iQ6,OR6YS6,[S6XV6,ZV6OY6,YY6hZ6,J[6Q\\6,Z\\6VNS+,ZNS+PPS+,Y]S+\\]S+-^]S+g]S+\
+    -h^S+i^S+-ZaS+[aS+-LJT+LJT+-PJT+PJT+-UJT+UJT+-MKT+QKT+-VKT+VKT+-JNT+KNT+-^OT+OPT+-JQT+[QT+-iQT+i\
+    QT+-PST+WST+-QTT+]TT+-JUT+fUT+,JVT+MVT+-]WT+JXT+-OYT+OYT+-S[T+`[T+-M\\T+M\\T+-V\\T+W\\T+-e]T+g]T+-Z_\
+    T+Z_T+-\\_T+^_T+-a_T+b_T+-h_T+i_T+-K`T+K`T+-UaT+YaT+-_aT+`aT+-MiT+TiT+-ViT+WiT+-JJU+Mg_+,JRh+iah+\
+    ,hbh+hbh+-JZi+YZi+-ZZi+cZi+,J[i+Y[i+-Z[i+\\\\i+,^\\i+P]i+,R]i+U]i+,iai+iai+-Kbi+Jei+,Jii+Pii+,cii+e\
+    ii+-gYJ,gYJ,-JaJ,JaJ,-`eJ,deJ,-KZL,MZL,-OZL,PZL,-VZL,YZL,-b[L,d[L,-i[L,i[L,-OaL,PaL,-NSM,QSM,-SU\
+    M,WUM,-U_M,V_M,-daM,iaM,-PdM,ZdM,-LfM,OfM,-JJN,LJN,-bKN,PLN,-ZMN,ZMN,-]MN,^MN,-iMN,LNN,-ZON,dON,\
+    -gON,gON,-LPN,LPN,-WPN,WPN,-JRN,LRN,-QSN,^SN,-OTN,PTN,-]UN,]UN,-JVN,LVN,-]WN,JXN,-SXN,VXN,-XXN,Y\
+    XN,-V[N,a[N,-h[N,h[N,-K\\N,K\\N,-i`N,TaN,-JbN,MbN,-ecN,fcN,-hcN,NdN,-QdN,RdN,-UdN,WdN,-adN,adN,-Le\
+    N,MeN,-PeN,VeN,-ZeN,^eN,-bgN,JhN,-LhN,LhN,-OhN,OhN,-QhN,ThN,-VhN,ZhN,-\\hN,\\hN,-KiN,LiN,-_KO,PLO,\
+    -hLO,hLO,-ZOO,MPO,-YWO,_WO,-bWO,JXO,-fXO,gXO,-Z[O,J\\O,-U_O,a_O,-gbO,UcO,-VKP,dKP,-ZSP,_SP,-aSP,b\
+    SP,-eSP,hSP,-JTP,JTP,-LTP,MTP,-[XP,aXP,-dXP,JYP,-NYP,NYP,-KZP,TZP,-][P,c[P,-e[P,h[P,-Q\\P,Q\\P,-[\\\
+    P,e\\P,-T^P,c^P,-JeP,QeP,-YKQ,`KQ,-bKQ,iKQ,-\\NQ,QOQ,-SOQ,`OQ,-[SQ,`SQ,-dSQ,dSQ,-fSQ,gSQ,-iSQ,OTQ,\
+    -QTQ,QTQ,-TVQ,XVQ,-ZVQ,[VQ,-]VQ,aVQ,-]aQ,`aQ,-JbQ,KbQ,-MbQ,MbQ,-^cQ,dcQ,-hcQ,LdQ,-ddQ,ddQ,-ZKW,J\
+    LW,-QLW,_LW,-hRb,YSb,-Zad,^ad,-Zcd,`cd,-Yde,Yde,-[de,Qfe,-Yfe,\\fe,-Jie,Mie,,Nie,Nie,-Zie,[ie,-\\i\
+    e,`ie,,JJf,_PM-,iQM-hRM-,JVM-\\YM-,ZiU-]iU-,_iU-eiU-,giU-hiU-,JJV-LSV-,\\SV-\\SV-,ZTV-\\TV-,_TV-_TV-\
+    ,NUV-QUV-,ZUV-eaV-,gNY-hNY--JOY-MOY--Jb]-Wc]--Zc]-Pd]--OU^-SU^--WU^-LV^--OV^-UV^--TW^-WW^--L\\^-N\
+    \\^--Jb^-`d^-,Je^-`e^-,JZ`-`[`--e[`-V]`--_]`-_]`--N^`-N^`--e^`-i^`--K_`-Y_`--JJb-PJb--RJb-bJb--eJ\
+    b-KKb--MKb-NKb--PKb-TKb--YNb-YNb--ZSb-`Sb--X_b-X_b--Vab-Yab--VQc-YQc--XYc-YYc--Mac-Mac--Pac-Pac-\
+    -Xac-Yac--_ac-_ac--ZPd-`Pd--NTd-TTd--NJf-NJf-,YPf-YPf-,ZUf-[Uf-+hUf-iUf-+XVf-XVf-,[Vf-dVf-,PYf-L\
+    Zf-,ZZf-e[f-,J\\f-R\\f-,Z\\f-[\\f-,J]f-O]f-,Jbf-Jcf-,Kcf-Kcf-+Ncf-Vcf-+Wcf-_cf-,`cf-`cf-+acf-fef-,ge\
+    f-gef-+hef-]ff-,`ff-aff-+cff-eff-+hff-iff-+Jgf-Thf-,Uhf-Xhf-+Yhf-]hf-,^hf-ihf-+Jif-Zif-,]if-]if-\
+    +^if-^if-,_if-_if-+aif-aif-+bif-hKg-,iKg-iKg-+JLg-JLg-,KLg-KLg-+LLg-fQg-,gQg-gQg-+iQg-gSg-,STg-T\
+    Tg-+UTg-XTg-,ZTg-QUg-,YUg-ZUg-+]Ug-cUg-+dUg-dUg-,QVg-QVg-+TVg-WVg-+ZVg-ZVg-+_Vg-`Vg-,NWg-NWg-,OW\
+    g-OWg-+RWg-RWg-+[Wg-\\Wg-+fWg-fWg-+LXg-NXg-+[Xg-]Xg-+fXg-hXg-+KYg-KYg-+MYg-MYg-+RYg-RYg-+YYg-YYg-\
+    +]Yg-]Yg-+dYg-dYg-+eYg-Y\\g-,J^g-O`g-,U`g-U`g-+V`g-V`g-,W`g-Y`g-+Z`g-\\`g-,_`g-b`g-,f`g-i`g-,Jag-O\
+    ag-+Sag-Sag-+Uag-Vag-,Zag-Zag-+]ag-]ag-+^ag-fag-,Jig-Uig-,Zig-Zig-,VRh-dSh-,fSh-OTh-,QTh-iYh-,Z]\
+    h-f]h-,J^h-T^h-,X^h-P`h-,R`h-R`h-,W`h-f`h-,i`h-Tah-,Yah-bah-,JJJ.gii/,JJJ0gii1,KJJFKJJF-JKJFiMJF\
+    -JRJFYYJF-")
+let cell_width_values = [| Narrow; Emoji_variant; Wide; Zero |]
+let cell_width cp = cell_width_values.(cell_width cp)

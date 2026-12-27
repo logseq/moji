@@ -1,6 +1,6 @@
 # Moji acceptance checklist
 
-These 165 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
+These 166 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
 variant on Native and Melange unless target-specific. Use the shared vectors
 for encoding, measuring, conversion, segmentation and indexing.
 
@@ -19,7 +19,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T04 | advance | Two offsets, reversed argument roles or mixed units | Reject |
 | T05 | slice, Index.slice | Byte span with Units; scalar span with Bytes | Reject |
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
-| T07 | truncate | Pass a unit length or byte offset as max_bytes, or a byte length as max_units | Reject |
+| T07 | truncate | Pass a unit length or byte offset as max_bytes, a byte length as max_units, or mix up scalar, grapheme and column lengths | Reject |
 | T08 | Case.project | Span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
 | T09 | Grapheme.at, position, next, prev, iter | Mismatch offset or callback span with selected metric; pass a UTF-16 cursor or an offset to movement | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
@@ -156,6 +156,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | P14 | truncate | 200 copies of A then 😀; 50 copies of 😀; both limited to (200,160) | 160 copies of A; 50 copies of 😀 |
 | P15 | Index.create, Index.text | Empty, ASCII, mixed and repeated content; interleave indexes | Original text for each; independent queries |
 | P16 | Index.convert, Index.slice | Repeat all conversion and slicing cases in forward, reverse and random order | Identical results and error precedence to direct operations |
+| P17 | truncate | e + 0301, 中, woman technologist, heart + FE0F. Limit by scalar, grapheme or column, alone or with a tighter limit | One scalar keeps e. One grapheme keeps the accent too. Column limits 4, 6 and 7 retain 2, 3 and 4 whole clusters. Mixed limits never split a cluster when a grapheme or column limit applies. |
 
 ## N Normalize
 
