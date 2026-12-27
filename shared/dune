@@ -1,4 +1,4 @@
 (library
  (name moji_core)
- (package moji)
+ (modules base codecs)
  (modes byte native melange))

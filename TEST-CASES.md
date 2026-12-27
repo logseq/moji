@@ -1,6 +1,6 @@
 # Moji acceptance checklist
 
-These 164 groups describe expected behavior, not executed tests. Cover every listed
+These 164 groups define the acceptance criteria. See [verification](README.md#verify-the-package). Cover every listed
 variant on Native and Melange unless target-specific. Use the shared vectors
 for encoding, measuring, conversion, segmentation and indexing.
 

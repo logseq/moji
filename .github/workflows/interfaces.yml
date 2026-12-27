@@ -16,3 +16,16 @@ jobs:
           sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native.shared
           sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange.shared
           diff -u native.shared melange.shared
+
+  acceptance:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: '5.5.0'
+      - run: opam install . --deps-only --yes
+      - run: opam exec -- test/check.sh

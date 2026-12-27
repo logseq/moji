@@ -1,0 +1,8 @@
+(copy_files ../*.ml)
+
+(melange.emit
+ (target js)
+ (alias js)
+ (module_systems commonjs)
+ (libraries moji.melange moji_core melange.node melange.js)
+ (preprocess (pps melange.ppx)))

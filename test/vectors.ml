@@ -622,4 +622,4 @@ let () =
   split "G09" [|0x301; 0x300; 0x41|] [0; 2; 3];
   split "G09" [|0x600; 0x41|] [0; 2]
 
-let () = print_endline "Moji shared vectors passed"
+let run () = print_endline "Moji shared vectors passed"

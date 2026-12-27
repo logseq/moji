@@ -1,0 +1,5 @@
+(copy_files ../*.ml)
+
+(executables
+ (names run bench)
+ (libraries moji moji_core unix))

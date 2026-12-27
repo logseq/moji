@@ -9,5 +9,5 @@
  (name moji)
  (synopsis "Unicode 17 text with typed coordinates for OCaml and Melange")
  (depends
-  (ocaml (>= 5.3))
+  (ocaml (>= 5.5))
   (melange (>= 7.0.0))))
