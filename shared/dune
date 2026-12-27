@@ -1,0 +1,4 @@
+(library
+ (name moji_core)
+ (package moji)
+ (modes byte native melange))
