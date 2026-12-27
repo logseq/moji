@@ -159,39 +159,79 @@ let unit_array a =
   let expected, error = loop 0 [] None in
   check_decoding "UTF-16" expected error (Utf16.of_units a) (Utf16.of_units_lossy a)
 
-let projection text cps =
-  let mapped = Case.lowercase_mapped text in
-  let output = Case.output mapped in
-  check "lowercase" (equal output (Case.lowercase text));
-  List.iter record (scalars output);
-  let owners = Array.to_list cps
-    |> List.mapi (fun i cp -> if cp = 0x130 then [i;i] else [i])
-    |> List.concat |> Array.of_list in
-  let n = Array.length owners in
-  check "lowercase size" (length_to_int (measure Scalars output) = n);
-  let output_cps = Array.of_list (scalars output) in
+let verify_projection cps mapped output_cps origins =
+  let n = Array.length origins in
+  check "mapped output" (scalars (Case.output mapped) = Array.to_list output_cps);
   let verify metric width =
     let points = prefixes width output_cps and source = prefixes width cps in
-    let split i = i > 0 && i < n && owners.(i-1) = owners.(i) in
     for i = 0 to n-1 do
+      let first = ref (Array.length cps) and last = ref 0 in
       for j = i+1 to n do
+        let a, b = origins.(j-1) in
+        first := min !first a;
+        last := max !last b;
+        let outside = ref false in
+        Array.iteri (fun k (a, b) ->
+          if (k < i || k >= j) && a < !last && b > !first then outside := true)
+          origins;
         let output_span = ok (Case.output_span ~start:(at metric points.(i))
             ~stop:(at metric points.(j))) in
         let project mode =
           Case.project_to_source ~mode metric mapped ~output_span
           |> Result.map (fun hit -> let a, b = Case.source_offsets hit in range a b)
         in
-        let cover = Ok (range (at metric source.(owners.(i)))
-                          (at metric source.(owners.(j-1)+1))) in
-        let exact = if split i || split j then Error Inside_expansion else cover in
-        check "cover" (project Case.Cover = cover);
-        check "exact" (project Case.Exact = exact)
+        let cover = Ok (range (at metric source.(!first)) (at metric source.(!last))) in
+        let exact = if !outside then Error Inside_expansion else cover in
+        if project Case.Cover <> cover then failwith (Printf.sprintf "cover [%d,%d)" i j);
+        if project Case.Exact <> exact then failwith (Printf.sprintf "exact [%d,%d)" i j)
       done
     done
   in
   verify Bytes byte_width;
   verify Units unit_width;
   verify Scalars (fun _ -> 1)
+
+let projection text cps =
+  let output = scalars (Case.lowercase text) in
+  List.iter record output;
+  let origins = Array.to_list cps
+    |> List.mapi (fun i cp -> if cp = 0x130 then [i,i+1; i,i+1] else [i,i+1])
+    |> List.concat |> Array.of_list in
+  verify_projection cps (Case.lowercase_mapped text) (Array.of_list output) origins
+
+let search_projection () =
+  (* Each fragment starts with a starter so its expected output is independent
+     of its neighbors. Tag each output scalar with its local source interval. *)
+  let fragments = [|
+    [0xfb03], [0x66,0,1; 0x66,0,1; 0x69,0,1], [0x66,0,1; 0x66,0,1; 0x69,0,1];
+    [0x130], [0x69,0,1; 0x307,0,1], [0x69,0,1];
+    [0x41;0x327;0x301], [0xe1,0,3; 0x327,1,2], [0x61,0,3];
+    [0x51;0x315;0x301;0x327],
+      [0x71,0,1; 0x327,3,4; 0x301,2,3; 0x315,1,2], [0x71,0,4];
+    [0x1f600], [0x1f600,0,1], [0x1f600,0,1];
+  |] in
+  let run parts =
+    let cps = List.concat_map (fun (src, _, _) -> src) parts |> Array.of_list in
+    let text = Array.fold_left (fun acc cp -> append acc (scalar cp)) empty cps in
+    let nfkc = Case.lowercase_mapped text |> Case.normalize_mapped Normalize.NFKC in
+    let verify mapped select =
+      let base = ref 0 in
+      let tagged = List.concat_map (fun (src, normalized, stripped) ->
+        let offset = !base in
+        base := offset + List.length src;
+        List.map (fun (cp,a,b) -> cp, (offset+a, offset+b))
+          (select normalized stripped)) parts in
+      let output, origins = Array.split (Array.of_list tagged) in
+      verify_projection cps mapped output origins
+    in
+    verify nfkc (fun x _ -> x);
+    verify (Case.remove_accents_mapped nfkc) (fun _ y -> y)
+  in
+  run (Array.to_list fragments);
+  for i = 1 to 128 do
+    try run (List.init (1 + random 8) (fun _ -> choose fragments))
+    with Failure why -> failwith (Printf.sprintf "search sample %d: %s" i why)
+  done
 
 let clusters metric text =
   let open Grapheme in
@@ -261,4 +301,5 @@ let run () =
         else choose [|-1; 65536; 0xd800; 0xdc00; 0xdbff; 0xdfff; 0; 0x41|]))
     with Failure why -> failwith (Printf.sprintf "sample %d: %s" i why)
   done;
+  search_projection ();
   Printf.printf "R01-R09 checksum %d\n" !checksum
