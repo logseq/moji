@@ -229,7 +229,7 @@ Unless marked otherwise, example spans use UTF-16 units. Check projection in all
 | R04 | Truncation | Arbitrary text and one or both limits | Scalar prefix satisfies all limits; next scalar would exceed one; idempotent |
 | R05 | Streaming | Arbitrary byte streams, random partitions, incomplete suffixes and empty chunks within capacity | Same absolute first error or concatenated output as decode; lossy whole decoding follows maximal subparts |
 | R06 | Unit arrays | Arbitrary integers including malformed surrogates and out-of-range values | Strict first error; well-formed lossy output; agreement on valid inputs |
-| R07 | Mapping | Arbitrary text and valid nonempty output spans in each metric | Output equals lowercase; Cover returns the minimal span of all contributors; Exact agrees unless an endpoint splits an expansion |
+| R07 | Mapping | Lowercase arbitrary text; combine seeded fragments with NFKC expansion, composition, mark reordering and accent removal. Check every nonempty scalar-aligned output span in each metric. | Cover returns the minimal span of all contributors; Exact agrees unless a linear scan finds an outside output overlapping that span |
 | R08 | Whitespace and clusters | Both policies, every metric, arbitrary text | Trimming is idempotent; default trim is empty iff blank; clusters partition text; forward and reverse boundary walks agree |
 | R09 | Parity | Identical explicit bytes, units and scalars across host versions and locales within shared capacity | Same scalars, errors, offsets, spans and properties; no host-version exclusions |
 | R10 | Capacity | Valid input with unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |
