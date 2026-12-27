@@ -176,32 +176,24 @@ module Utf16 = struct
   let of_units units = read ~lossy:false units
   let of_units_lossy units = Result.get_ok (read ~lossy:true units)
 
-  type cursor = { text : t; mutable index : int; mutable pending : int option }
-
-  let cursor text = { text; index = 0; pending = None }
-
-  let take_unit c =
-    match c.pending with
-    | Some _ as unit ->
-        c.pending <- None;
-        unit
-    | None when c.index = Storage.length c.text -> None
-    | None ->
-        let u = Storage.get c.text c.index in
-        c.index <- c.index + host_width u;
-        if u < 0x10000 then Some u
-        else (
-          c.pending <- Some (0xdc00 lor (u land 0x3ff));
-          Some (0xd800 + ((u - 0x10000) lsr 10)))
+  let unit_at cp part =
+    if cp < 0x10000 then cp
+    else if part = 0 then 0xd800 + ((cp - 0x10000) lsr 10)
+    else 0xdc00 lor (cp land 0x3ff)
 
   let fold_units f init text =
-    let c = cursor text in
-    let rec loop acc =
-      match take_unit c with None -> acc | Some u -> loop (f acc u)
+    let rec loop i acc =
+      if i = Storage.length text then acc
+      else
+        let cp = Storage.get text i in
+        let acc = f acc (unit_at cp 0) in
+        let acc = if cp < 0x10000 then acc else f acc (unit_at cp 1) in
+        loop (i + host_width cp) acc
     in
-    loop init
+    loop 0 init
 
   let to_units text =
-    let c = cursor text in
-    Array.init (measure Units text) (fun _ -> Option.get (take_unit c))
+    let units = Array.make (measure Units text) 0 in
+    ignore (fold_units (fun i u -> units.(i) <- u; i + 1) 0 text);
+    units
 end

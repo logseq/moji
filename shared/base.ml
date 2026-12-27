@@ -104,8 +104,6 @@ let convert ~src ~dst text pos =
   in
   loop 0 pos 0
 
-let locate src = convert ~src ~dst:Scalars
-
 let extract text locate { start; stop } =
   let* last = locate stop in
   let* first = locate start in

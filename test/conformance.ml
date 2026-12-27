@@ -152,10 +152,10 @@ let grapheme row =
       else nearest step (i+step)
     in
     Array.iteri (fun i point ->
-      let cursor = Result.get_ok (Grapheme.at metric input point) in
-      let step move = Option.map (Grapheme.position metric) (move cursor) in
-      if step Grapheme.next <> nearest 1 (i+1) then failwith "next";
-      if step Grapheme.prev <> nearest (-1) (i-1) then failwith "prev")
+      let cursor = Result.get_ok (Cursor.at Graphemes metric input point) in
+      let step move = Option.map (fun c -> Result.get_ok (Cursor.position metric c)) (move cursor) in
+      if step Cursor.next <> nearest 1 (i+1) then failwith "next";
+      if step Cursor.previous <> nearest (-1) (i-1) then failwith "prev")
       points
   in
   verify Bytes Uchar.utf_8_byte_length;

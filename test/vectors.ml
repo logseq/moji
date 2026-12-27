@@ -107,14 +107,37 @@ let vectors = [
   "V17", [|13; 10|], 2, 2, 2, 1
 ]
 
+let () =
+  let t = text mixed in
+  let walk step metric =
+    let last = offset_to_int (end_offset metric t) in
+    let rec visit move i delta c =
+      let pos = off metric i in
+      check "cursor offset" (Cursor.position metric c = Ok pos);
+      check "cursor scalar" (Cursor.position Scalars c = convert ~src:metric ~dst:Scalars t pos);
+      if i = (if delta = 1 then last else 0) then (
+        check "cursor end" (move c = None);
+        c)
+      else visit move (i + delta) delta (Option.get (move c))
+    in
+    let first = Cursor.start step t in
+    let finish = visit Cursor.next 0 1 first in
+    ignore (visit Cursor.previous last (-1) finish);
+    check "cursor unchanged" (Cursor.position metric first = Ok (off metric 0))
+  in
+  walk Cursor.Bytes Bytes;
+  walk Cursor.Units Units;
+  walk Cursor.Scalars Scalars
+
 let traversal t =
   let units = Utf16.to_units t in
-  let cursor = Utf16.cursor t in
+  let cursor = ref (Cursor.start Units t) in
   let count = Utf16.fold_units (fun i u ->
       check "W15" (i < Array.length units && u = units.(i) &&
-                   Utf16.take_unit cursor = Some u);
+                   Cursor.unit_at !cursor = Some u);
+      cursor := Option.get (Cursor.next !cursor);
       i + 1) 0 t in
-  check "W15" (count = Array.length units && Utf16.take_unit cursor = None)
+  check "W15" (count = Array.length units && Cursor.unit_at !cursor = None)
 
 let () =
   List.iter (fun (id, xs, b, u, s, g) ->
@@ -350,17 +373,20 @@ let () =
   check "W13" (List.rev !seen = Array.to_list units);
   check "W13" (Utf16.fold_units (fun n _ -> n + 1) 7 t = 11);
   check "W13" (Utf16.fold_units (fun _ _ -> failwith "W13") 7 empty = 7);
-  let a = Utf16.cursor (scalar smile) and b = Utf16.cursor t in
+  let a = Cursor.start Units (scalar smile) and b = Cursor.start Units t in
   let exhausted c =
-    check "W14" (Utf16.take_unit c = None && Utf16.take_unit c = None)
+    check "W14" (Cursor.unit_at c = None && Cursor.next c = None)
   in
-  exhausted (Utf16.cursor empty);
-  check "W14" (Utf16.take_unit a = Some 0xd83d && Utf16.take_unit b = Some 0x41);
-  check "W14" (Utf16.take_unit a = Some 0xde00);
-  exhausted a;
-  check "W14" (Utf16.take_unit b = Some 0xd83d && Utf16.take_unit b = Some 0xde00 &&
-               Utf16.take_unit b = Some 0x4e2d);
-  exhausted b;
+  let read c u =
+    check "W14" (Cursor.unit_at c = Some u);
+    Option.get (Cursor.next c)
+  in
+  exhausted (Cursor.start Units empty);
+  let low = read a 0xd83d in
+  let b = read b 0x41 in
+  exhausted (read low 0xde00);
+  check "W14" (Cursor.unit_at a = Some 0xd83d);
+  exhausted (read (read (read b 0xd83d) 0xde00) 0x4e2d);
   traversal (ok "W15" (Utf16.of_units (Array.init 40000 (fun i -> units.(i mod 4)))))
 
 let () =
@@ -637,22 +663,23 @@ let () =
         | _ -> failwith id) t;
     check id (List.length !remaining = 1)
   in
+  let position m c = Result.get_ok (Cursor.position m c) in
   let step id m t n next prev =
     let pos = off m n in
     let read move =
-      Result.map (fun c -> Option.map (fun p -> offset_to_int (Grapheme.position m p)) (move c))
-        (Grapheme.at m t pos)
+      Result.map (fun c -> Option.map (fun p -> offset_to_int (position m p)) (move c))
+        (Cursor.at Graphemes m t pos)
     in
-    check (id ^ " next") (read Grapheme.next = next);
-    check (id ^ " prev") (read Grapheme.prev = prev)
+    check (id ^ " next") (read Cursor.next = next);
+    check (id ^ " prev") (read Cursor.previous = prev)
   in
   let sample = text (Array.concat [[|0x41|]; family; [|0x42|]]) in
-  let middle = Result.get_ok (Grapheme.at Scalars sample (off Scalars 2)) in
-  let after = Option.get (Grapheme.next middle) in
-  check "G02 position" (Grapheme.position Bytes after = off Bytes 26 &&
-                        Grapheme.position Units after = off Units 12 &&
-                        Grapheme.position Scalars middle = off Scalars 2);
-  check "G03 skip interior" (Grapheme.position Scalars (Option.get (Grapheme.prev after)) =
+  let middle = Result.get_ok (Cursor.at Graphemes Scalars sample (off Scalars 2)) in
+  let after = Option.get (Cursor.next middle) in
+  check "G02 position" (position Bytes after = off Bytes 26 &&
+                        position Units after = off Units 12 &&
+                        position Scalars middle = off Scalars 2);
+  check "G03 skip interior" (position Scalars (Option.get (Cursor.previous after)) =
                             off Scalars 1);
   let metric m boundaries =
     clusters "G01" m empty [0];

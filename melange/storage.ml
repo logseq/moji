@@ -24,3 +24,7 @@ let contents b =
     flush b;
     try Js.Array.join ~sep:"" (Dynarray.to_array b.parts)
     with Js.Exn.Error _ -> invalid_arg "Moji: string too long")
+
+let previous text i =
+  let last = get text (i - 1) in
+  if last >= 0xdc00 && last <= 0xdfff then i - 2 else i - 1

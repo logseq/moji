@@ -359,47 +359,120 @@ module Grapheme = struct
     let n = ref 0 in
     iter Scalars (fun _ -> incr n) text;
     !n
+end
 
-  type cursor = {
+type grapheme
+
+module Cursor = struct
+  type _ step =
+    | Bytes : utf8 step
+    | Units : utf16 step
+    | Scalars : scalar step
+    | Graphemes : grapheme step
+
+  (* Coordinates refer to the containing scalar's start; part counts
+     bytes or code units already crossed within that scalar. *)
+  type point = { text : t; bytes : int; units : int; scalar : int; part : int }
+
+  let host p = if Storage.utf8 then p.bytes else p.units
+
+  type clusters = {
     index : Index.index;
     ends : int array;
     scalar : int;
     completed : int;
   }
 
-  let cursor text scalar =
+  let clusters text scalar =
     let ends = Dynarray.create () and completed = ref 0 in
-    iter Scalars (fun span ->
+    Grapheme.iter Scalars (fun span ->
       Dynarray.add_last ends span.stop;
       if span.stop <= scalar then incr completed) text;
     { index = Index.create text; ends = Dynarray.to_array ends;
       scalar; completed = !completed }
 
-  let start text = cursor text 0
+  type _ cursor =
+    | Point : 'u metric * point -> 'u cursor
+    | Cluster : clusters -> grapheme cursor
 
-  let at metric text offset =
-    let* scalar = locate metric text offset in
-    try Ok (cursor text scalar) with Invalid_argument _ -> Error Overflow
+  let make : type u. u step -> point -> u cursor = fun step p ->
+    match step with
+    | Bytes -> Point (Bytes, p)
+    | Units -> Point (Units, p)
+    | Scalars -> Point (Scalars, p)
+    | Graphemes -> Cluster (clusters p.text p.scalar)
 
-  let position metric c =
-    Result.get_ok (Index.convert ~src:Scalars ~dst:metric c.index c.scalar)
+  let origin text = { text; bytes = 0; units = 0; scalar = 0; part = 0 }
+  let start step text = make step (origin text)
+
+  let advance p cp =
+    { text = p.text; bytes = checked_add p.bytes (width Bytes cp);
+      units = checked_add p.units (width Units cp); scalar = p.scalar + 1; part = 0 }
+
+  let at step metric text offset =
+    let rec seek p remaining =
+      if remaining = 0 then Ok (make step p)
+      else if host p = Storage.length text then Error Out_of_bounds
+      else
+        let cp = Storage.get text (host p) in
+        let size = width metric cp in
+        if remaining < size then Error Inside_scalar
+        else seek (advance p cp) (remaining - size)
+    in
+    try seek (origin text) offset with Invalid_argument _ -> Error Overflow
+
+  let position : type v u. v metric -> u cursor -> (int, error) result =
+   fun metric cursor ->
+    match cursor with
+    | Cluster c -> Index.convert ~src:Scalars ~dst:metric c.index c.scalar
+    | Point (step, p) ->
+        match metric, step with
+        | Base.Bytes, Base.Bytes -> Base.advance p.bytes p.part
+        | Base.Units, Base.Units -> Base.advance p.units p.part
+        | _ when p.part <> 0 -> Error Inside_scalar
+        | Base.Bytes, _ -> Ok p.bytes
+        | Base.Units, _ -> Ok p.units
+        | Base.Scalars, _ -> Ok p.scalar
+
+  let unit_at : utf16 cursor -> int option = function
+    | Cluster _ -> assert false
+    | Point (_, p) ->
+        if host p = Storage.length p.text then None
+        else Some (Codecs.Utf16.unit_at (Storage.get p.text (host p)) p.part)
+
+  let next : type u. u cursor -> u cursor option = function
+    | Cluster c ->
+        if c.completed = Array.length c.ends then None
+        else Some (Cluster { c with scalar = c.ends.(c.completed); completed = c.completed + 1 })
+    | Point (metric, p) ->
+        if host p = Storage.length p.text then None
+        else
+          let cp = Storage.get p.text (host p) in
+          let p = if p.part + 1 = width metric cp then advance p cp
+            else { p with part = p.part + 1 } in
+          Some (Point (metric, p))
 
   let boundary_at c n = if n = 0 then 0 else c.ends.(n - 1)
 
-  let next c =
-    if c.completed = Array.length c.ends then None
-    else Some { c with scalar = c.ends.(c.completed); completed = c.completed + 1 }
-
-  let prev c =
-    if c.scalar = 0 then None
-    else
-      let completed =
-        if boundary_at c c.completed = c.scalar then c.completed - 1 else c.completed
-      in
-      Some { c with scalar = boundary_at c completed; completed }
+  let previous : type u. u cursor -> u cursor option = function
+    | Cluster c ->
+        if c.scalar = 0 then None
+        else
+          let completed =
+            if boundary_at c c.completed = c.scalar then c.completed - 1 else c.completed
+          in
+          Some (Cluster { c with scalar = boundary_at c completed; completed })
+    | Point (metric, p) ->
+        if p.part > 0 then Some (Point (metric, { p with part = p.part - 1 }))
+        else if host p = 0 then None
+        else
+          let cp = Storage.get p.text (Storage.previous p.text (host p)) in
+          Some (Point (metric,
+            { text = p.text; bytes = p.bytes - width Bytes cp;
+              units = p.units - width Units cp; scalar = p.scalar - 1;
+              part = width metric cp - 1 }))
 end
 
-type grapheme
 type column
 
 let grapheme_length = nonnegative

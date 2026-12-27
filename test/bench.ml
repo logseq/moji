@@ -28,11 +28,12 @@ let traversal label text =
       Utf16.fold_units (fun () u -> i := visit !i u) () text;
       assert (!i = n));
   let scan limit =
-    let c = Utf16.cursor text in
+    let c = ref (Cursor.start Units text) in
     for i = 0 to limit - 1 do
-      ignore (visit i (Option.get (Utf16.take_unit c)))
+      ignore (visit i (Option.get (Cursor.unit_at !c)));
+      c := Option.get (Cursor.next !c)
     done;
-    if limit = n then assert (Utf16.take_unit c = None)
+    if limit = n then assert (Cursor.unit_at !c = None)
   in
   test "/early" (fun () -> scan (min 64 n));
   test "/full" (fun () -> scan n)
