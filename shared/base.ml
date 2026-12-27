@@ -1,4 +1,4 @@
-type t = int array
+type t = string
 type utf8
 type utf16
 type scalar
@@ -50,78 +50,100 @@ let width : type u. u metric -> int -> int = fun metric cp ->
       if cp < 0x80 then 1 else if cp < 0x800 then 2
       else if cp < 0x10000 then 3 else 4
 
-let measure : type u. u metric -> t -> int = fun metric text ->
-  match metric with
-  | Scalars -> Array.length text
-  | _ -> Array.fold_left (fun n cp -> checked_add n (width metric cp)) 0 text
+let host_width cp = if Storage.utf8 then width Bytes cp else width Units cp
+
+let iter_cp f text =
+  let rec loop i =
+    if i < Storage.length text then (
+      let cp = Storage.get text i in
+      f cp;
+      loop (i + host_width cp))
+  in
+  loop 0
+
+let of_scalars a =
+  let b = Storage.create () in
+  Array.iter (Storage.add b) a;
+  Storage.contents b
+
+let scalars text =
+  let a = Dynarray.create () in
+  iter_cp (Dynarray.add_last a) text;
+  Dynarray.to_array a
+
+let is_host : type u. u metric -> bool = function
+  | Bytes -> Storage.utf8
+  | Units -> not Storage.utf8
+  | Scalars -> false
+
+let measure metric text =
+  if is_host metric then Storage.length text
+  else
+    let n = ref 0 in
+    iter_cp (fun cp -> n := checked_add !n (width metric cp)) text;
+    !n
 
 let end_offset = measure
-let of_scalar u = [| Uchar.to_int u |]
-let iter f = Array.iter (fun cp -> f (Uchar.of_int cp))
-let append a b =
-  if checked_add (Array.length a) (Array.length b) > Sys.max_array_length then
-    invalid_arg "Moji.append";
-  Array.append a b
-
-let equal a b = Array.length a = Array.length b && Array.for_all2 Int.equal a b
-
-let locate : type u. u metric -> t -> int -> (int, error) result =
- fun metric text pos ->
-  let rec loop i remaining =
-    if remaining = 0 then Ok i
-    else if i = Array.length text then Error Out_of_bounds
-    else
-      let w = width metric text.(i) in
-      if remaining < w then Error Inside_scalar else loop (i + 1) (remaining - w)
-  in
-  match metric with
-  | Scalars -> if pos > Array.length text then Error Out_of_bounds else Ok pos
-  | _ -> loop 0 pos
+let of_scalar u = of_scalars [| Uchar.to_int u |]
+let iter f = iter_cp (fun cp -> f (Uchar.of_int cp))
+let append a b = a ^ b
+let equal = String.equal
 
 let ( let* ) = Result.bind
 
-let convert : type a b. src:a metric -> dst:b metric -> t -> int -> (int, error) result =
- fun ~src ~dst text pos ->
-  let* stop = locate src text pos in
-  let rec loop i n =
-    if i = stop then Ok n
+let convert ~src ~dst text pos =
+  let rec loop i remaining n =
+    if remaining = 0 then (if n < 0 then Error Overflow else Ok n)
+    else if i = Storage.length text then Error Out_of_bounds
     else
-      let w = width dst text.(i) in
-      if n > max_int - w then Error Overflow else loop (i + 1) (n + w)
+      let cp = Storage.get text i in
+      let w = width src cp and d = width dst cp in
+      if remaining < w then Error Inside_scalar
+      else loop (i + host_width cp) (remaining - w)
+          (if n < 0 || n > max_int - d then -1 else n + d)
   in
-  match dst with Scalars -> Ok stop | _ -> loop 0 0
+  loop 0 pos 0
+
+let locate src = convert ~src ~dst:Scalars
 
 let extract text locate { start; stop } =
   let* last = locate stop in
   let* first = locate start in
-  Ok (Array.sub text first (last - first))
+  Ok (Storage.sub text first (last - first))
 
-let slice metric text = extract text (locate metric text)
+let slice metric text =
+  let locate = if Storage.utf8 then convert ~src:metric ~dst:Bytes text
+    else convert ~src:metric ~dst:Units text in
+  extract text locate
 
-let scalar_prefix ?max_bytes ?max_units ?max_scalars text =
-  let size = Array.length text in
-  let limit = min size (Option.value ~default:size max_scalars) in
-  let rec loop i bytes units =
-    if i = limit then i
+let scalar_prefix ?max_bytes ?max_units ?(max_scalars = max_int) text =
+  let rec loop i count bytes units =
+    if count = max_scalars || i = Storage.length text then i
     else
-      let cp = text.(i) in
+      let cp = Storage.get text i in
       let b = if Option.is_some max_bytes then width Bytes cp else 0 in
       let u = if Option.is_some max_units then width Units cp else 0 in
       if b > bytes || u > units then i
-      else loop (i + 1) (bytes - b) (units - u)
+      else loop (i + host_width cp) (count + 1) (bytes - b) (units - u)
   in
-  match max_bytes, max_units with
-  | None, None -> limit
-  | _ -> loop 0 (Option.value ~default:0 max_bytes) (Option.value ~default:0 max_units)
+  if max_bytes = None && max_units = None && max_scalars = max_int then Storage.length text
+  else loop 0 0 (Option.value ~default:0 max_bytes) (Option.value ~default:0 max_units)
 
 module Index = struct
   type index = { text : t; bytes : int array; units : int array }
 
-  let boundaries metric text =
-    let n = ref 0 in
-    Array.map (fun cp -> n := checked_add !n (width metric cp); !n) text
+  let create text =
+    let n = measure Scalars text in
+    let bytes = Array.make n 0 and units = Array.make n 0 in
+    let i = ref 0 and b = ref 0 and u = ref 0 in
+    iter_cp (fun cp ->
+      b := checked_add !b (width Bytes cp);
+      u := checked_add !u (width Units cp);
+      bytes.(!i) <- !b;
+      units.(!i) <- !u;
+      incr i) text;
+    { text; bytes; units }
 
-  let create text = { text; bytes = boundaries Bytes text; units = boundaries Units text }
   let text index = index.text
 
   let find ends pos =
@@ -141,7 +163,7 @@ module Index = struct
   let locate : type u. u metric -> index -> int -> (int, error) result =
    fun metric index ->
     match metric with
-    | Scalars -> locate Scalars index.text
+    | Scalars -> fun pos -> if pos > Array.length index.units then Error Out_of_bounds else Ok pos
     | Bytes -> find index.bytes
     | Units -> find index.units
 
@@ -154,5 +176,8 @@ module Index = struct
     | Bytes -> Ok index.bytes.(i - 1)
     | Units -> Ok index.units.(i - 1)
 
-  let slice metric index = extract index.text (locate metric index)
+  let slice metric index =
+    let locate = if Storage.utf8 then convert ~src:metric ~dst:Bytes index
+      else convert ~src:metric ~dst:Units index in
+    extract index.text locate
 end

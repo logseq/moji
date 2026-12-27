@@ -4,6 +4,12 @@ cd "$(dirname "$0")/.."
 
 python3 test/check_types.py
 dune build @install @js test/native/run.exe test/native/bench.exe
+# Primitive JS equality cannot distinguish an identity export from re-encoding.
+node <<'JS'
+const { Utf16 } = require('./_build/default/test/melange/js/node_modules/moji.melange/moji.js');
+const token = new String('A😀');
+require('node:assert/strict').strictEqual(Utf16.to_js_string(token), token);
+JS
 mkdir -p _build/ucd
 while read -r digest name; do
   file="_build/ucd/$name"

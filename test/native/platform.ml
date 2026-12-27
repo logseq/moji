@@ -4,7 +4,9 @@ let check_strings () =
   let module U = Utf8 in
   List.iter (fun input ->
       let text = Result.get_ok (U.of_string input) in
-      assert (U.to_string text = input);
+      assert (Obj.repr text == Obj.repr input);
+      assert (Obj.repr (U.of_string_lossy input) == Obj.repr input);
+      assert (U.to_string text == input);
       assert (equal text (U.of_string_lossy input));
       assert (equal text (Result.get_ok (U.decode (Bytes.of_string input)))))
     [""; "\000\r\n"; "\u{feff}e\u{301}\u{feff}"; "中😀"];

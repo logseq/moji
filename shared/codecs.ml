@@ -1,6 +1,7 @@
 open Base
 
-let contents a n = if n = Array.length a then a else Array.sub a 0 n
+let finish_output b =
+  try Ok (Storage.contents b) with Invalid_argument _ -> Error Overflow
 
 module Utf8 = struct
   type prefix =
@@ -15,12 +16,8 @@ module Utf8 = struct
 
   let scan ~lossy ~offset prefix bytes =
     let n = Bytes.length bytes in
-    let output = Array.make (min n Sys.max_array_length) 0 in
-    let count = ref 0 in
-    let emit value =
-      if !count < Array.length output then output.(!count) <- value;
-      incr count
-    in
+    let output = Storage.create () in
+    let emit = Storage.add output in
     let phase = ref prefix in
     let i = ref 0 in
     let exception Malformed of error in
@@ -68,8 +65,8 @@ module Utf8 = struct
               incr i)
       done;
       (match !phase with Pending _ when lossy -> emit 0xfffd | _ -> ());
-      if n > max_int - offset || !count > Array.length output then Error Overflow
-      else Ok (contents output !count, !phase)
+      if n > max_int - offset then Error Overflow
+      else Result.map (fun text -> text, !phase) (finish_output output)
     with Malformed error -> Error error
 
   module Decoder = struct
@@ -118,7 +115,7 @@ module Utf8 = struct
       Bytes.set_uint8 bytes !i b;
       incr i
     in
-    Array.iter (fun u ->
+    iter_cp (fun u ->
       let size = width Bytes u in
       if size = 1 then put u
       else (
@@ -130,8 +127,9 @@ module Utf8 = struct
     bytes
 
   let strip_initial_bom text =
-    if Array.length text > 0 && text.(0) = 0xfeff then
-      Array.sub text 1 (Array.length text - 1)
+    if Storage.length text > 0 && Storage.get text 0 = 0xfeff then
+      let n = host_width 0xfeff in
+      Storage.sub text n (Storage.length text - n)
     else text
 end
 
@@ -156,24 +154,24 @@ module Utf16 = struct
 
   let read ~lossy units =
     let n = Array.length units in
-    let output = Array.make n 0 in
-    let rec loop i count =
-      if i = n then Ok (contents output count)
+    let output = Storage.create () in
+    let rec loop i =
+      if i = n then finish_output output
       else
         let u = units.(i) in
         if high u && i + 1 < n && low units.(i + 1) then (
-          output.(count) <- combine u units.(i + 1);
-          loop (i + 2) (count + 1))
+          Storage.add output (combine u units.(i + 1));
+          loop (i + 2))
         else if valid u && not (high u || low u) then (
-          output.(count) <- u;
-          loop (i + 1) (count + 1))
+          Storage.add output u;
+          loop (i + 1))
         else if lossy then (
-          output.(count) <- 0xfffd;
-          loop (i + 1) (count + 1))
+          Storage.add output 0xfffd;
+          loop (i + 1))
         else if valid u then Error (Invalid_utf16 i)
         else Error (Invalid_unit { at = i; value = u })
     in
-    loop 0 0
+    loop 0
 
   let of_units units = read ~lossy:false units
   let of_units_lossy units = Result.get_ok (read ~lossy:true units)
@@ -187,10 +185,10 @@ module Utf16 = struct
     | Some _ as unit ->
         c.pending <- None;
         unit
-    | None when c.index = Array.length c.text -> None
+    | None when c.index = Storage.length c.text -> None
     | None ->
-        let u = c.text.(c.index) in
-        c.index <- c.index + 1;
+        let u = Storage.get c.text c.index in
+        c.index <- c.index + host_width u;
         if u < 0x10000 then Some u
         else (
           c.pending <- Some (0xdc00 lor (u land 0x3ff));

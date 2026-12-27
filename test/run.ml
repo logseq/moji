@@ -1,5 +1,3 @@
-open Moji_core
-
 let check_capacity () =
   let open Base in
   let module D = Codecs.Utf8.Decoder in
@@ -11,7 +9,7 @@ let check_capacity () =
   fail (D.create_at max_int) "\xc2" Overflow;
   fail (D.create_at max_int) "\xff" (Invalid_utf8 max_int);
   let state = D.create_at (max_int - 1) in
-  assert (D.feed state (Bytes.of_string "\xc2") = Ok [||]);
+  assert (D.feed state (Bytes.of_string "\xc2") = Ok "");
   fail state "A" (Invalid_utf8 (max_int - 1));
   fail (D.create_at max_int) "A\xff" (Invalid_utf8_in_chunk 1);
   match checked_add max_int 1 with

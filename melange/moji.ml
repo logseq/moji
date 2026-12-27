@@ -6,22 +6,23 @@ module Utf8 = Codecs.Utf8
 module Utf16 = struct
   include Codecs.Utf16
 
-  let units s =
-    Array.init (Js.String.length s) (fun index ->
-        int_of_float (Js.String.charCodeAt ~index s))
-
-  let of_js_string s = of_units (units s)
-  let of_js_string_lossy s = of_units_lossy (units s)
-
-  let to_js_string text =
-    let n = Array.length text in
-    let chunk = 4096 in
-    try
-      if n <= chunk then Js.String.fromCodePointMany text
+  let of_js_string s =
+    let rec loop i =
+      if i = Storage.length s then Ok s
       else
-        Array.init (1 + (n - 1) / chunk) (fun i ->
-            let start = i * chunk in
-            Js.String.fromCodePointMany (Array.sub text start (min chunk (n - start))))
-        |> Js.Array.join ~sep:""
-    with Js.Exn.Error _ -> invalid_arg "Moji.Utf16.to_js_string"
+        let cp = Storage.get s i in
+        if high cp || low cp then Error (Invalid_utf16 i)
+        else loop (i + width Units cp)
+    in
+    loop 0
+
+  let of_js_string_lossy s =
+    match of_js_string s with
+    | Ok text -> text
+    | Error _ ->
+        let b = Storage.create () in
+        iter_cp (fun cp -> Storage.add b (if high cp || low cp then 0xfffd else cp)) s;
+        Storage.contents b
+
+  let to_js_string (text : t) = text
 end

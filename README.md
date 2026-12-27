@@ -1,15 +1,18 @@
 # Moji
 
-Moji is an OCaml library for immutable Unicode 17.0.0 text. Native and Melange
-share the same scalar representation, codecs and Unicode tables. Only the
-runtime string adapters differ.
+Moji is an OCaml library for immutable Unicode 17.0.0 text.
+On Native, `Moji.t` is a validated UTF-8 OCaml string. On Melange, it is a
+well-formed JavaScript string. Both targets validate and reuse valid host
+strings and return them directly without transcoding. Text does not retain a
+scalar array. Normalization and casing can use temporary scalar buffers;
+indexes and mapped searches keep coordinate data separately.
 
 ## Agent guide: choose the boundary first
 
 From a checkout, run `opam install .` to install Moji for another project.
 Link `moji` on Native or `moji.melange` on Melange. Both expose `Moji`.
-Decode once at the input boundary, work with immutable `Moji.t`, and encode
-when returning to the host. After `open Moji`, choose by **input type**:
+Decode once at the input boundary, work with immutable `Moji.t`, and export
+only at the boundary. After `open Moji`, choose by **input type**:
 
 | Input | Strict reader | Writer |
 |---|---|---|

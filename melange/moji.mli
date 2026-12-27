@@ -13,6 +13,9 @@ val unicode_version : string
 (** The version governing the semantics, ["17.0.0"], not the host version. *)
 
 type t
+(** A well-formed JavaScript string. Valid host input is reused, and exporting
+    to the same host returns that string directly without transcoding. *)
+
 type utf8
 type utf16
 type scalar

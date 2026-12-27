@@ -82,7 +82,7 @@ module Normalize = struct
 
   let apply form text =
     transform ~scalar:Fun.id ~replace:(fun _ cp -> cp)
-      ~combine:(fun _ _ cp -> cp) form text
+      ~combine:(fun _ _ cp -> cp) form (scalars text) |> of_scalars
 end
 
 module Case = struct
@@ -104,24 +104,21 @@ module Case = struct
   type operation = Lower | Upper | Fold
 
   let map ?owners operation text =
+    let text = scalars text in
     let mapping = match operation with
       | Lower -> Data.lower
       | Upper -> Data.upper
       | Fold -> Data.fold
     in
-    let result = Dynarray.create () in
-    let emit cp = Dynarray.add_last result cp in
+    let result = Storage.create () in
     Array.iteri (fun i cp ->
-      let start = Dynarray.length result in
+      let emit value =
+        Storage.add result value;
+        Option.iter (fun indices -> Dynarray.add_last indices i) owners
+      in
       if operation = Lower && cp = 0x03a3 && final_sigma text i then emit 0x03c2
-      else if not (mapping cp emit) then emit cp;
-      match owners with
-      | None -> ()
-      | Some indices ->
-          for _ = start to Dynarray.length result - 1 do
-            Dynarray.add_last indices i
-          done) text;
-    Dynarray.to_array result
+      else if not (mapping cp emit) then emit cp) text;
+    Storage.contents result
 
   let lowercase text = map Lower text
   let uppercase text = map Upper text
@@ -138,11 +135,11 @@ module Case = struct
         | Lowercase a -> { start = a.(i); stop = a.(i) + 1 }
         | Ranges a -> a.(i)
       in
-      cp, origin) m.output
+      cp, origin) (scalars m.output)
 
   let collect m items =
     let output, ranges = Array.split items in
-    { source = m.source; output; origins = Ranges ranges }
+    { source = m.source; output = of_scalars output; origins = Ranges ranges }
 
   let union a b = { start = min a.start b.start; stop = max a.stop b.stop }
   let combine (_, a) (_, b) cp = cp, union a b
@@ -209,7 +206,7 @@ module Case = struct
   let source_offsets hit = hit.bounds.start, hit.bounds.stop
 
   let slice_source { text; origin; _ } =
-    Array.sub text origin.start (origin.stop - origin.start)
+    Result.get_ok (slice Scalars text origin)
 end
 
 module Space = struct
@@ -222,15 +219,22 @@ module Space = struct
     | Ecmascript | Unicode_white_space -> Data.white_space cp <> 0
 
   let is_space policy c = matches policy (Uchar.to_int c)
-  let is_blank policy text = Array.for_all (matches policy) text
+  let is_blank policy text =
+    let exception Non_space in
+    try iter_cp (fun cp -> if not (matches policy cp) then raise Non_space) text; true
+    with Non_space -> false
 
   let trim ?(side = `Both) policy text =
-    let first = ref 0 and last = ref (Array.length text) in
-    if side <> `Right then
-      while !first < !last && matches policy text.(!first) do incr first done;
-    if side <> `Left then
-      while !last > !first && matches policy text.(!last - 1) do decr last done;
-    Array.sub text !first (!last - !first)
+    let first = ref (Storage.length text) and last = ref 0 and pos = ref 0 in
+    iter_cp (fun cp ->
+      let stop = !pos + host_width cp in
+      if not (matches policy cp) then (
+        first := min !first !pos;
+        last := stop);
+      pos := stop) text;
+    let start = if side = `Right then 0 else !first in
+    let stop = if side = `Left then !pos else !last in
+    Storage.sub text start (max 0 (stop - start))
 end
 
 module Grapheme = struct
@@ -257,9 +261,9 @@ module Grapheme = struct
       visit { start = !start; stop = !pos };
       start := !pos
     in
-    Array.iteri (fun i cp ->
+    iter_cp (fun cp ->
       let curr = gcb cp in
-      if i > 0 && boundary !prev curr !indic !emoji !odd_ri cp then finish ();
+      if !pos > 0 && boundary !prev curr !indic !emoji !odd_ri cp then finish ();
       indic := (match incb cp with
         | InCB_Consonant -> Base_consonant
         | InCB_Extend -> !indic
@@ -324,33 +328,40 @@ type column
 let grapheme_length = nonnegative
 let column_length = nonnegative
 
-let cluster_columns text { start; stop } =
+let cluster_columns text start stop =
   let rec loop i columns =
     if i = stop then columns
-    else match Data.cell_width text.(i) with
+    else
+      let cp = Storage.get text i in
+      let next = i + host_width cp in
+      match Data.cell_width cp with
       | Wide -> 2
-      | Emoji_variant when i + 1 < stop && text.(i + 1) = 0xfe0f -> 2
-      | Narrow | Emoji_variant -> loop (i + 1) 1
-      | Zero -> loop (i + 1) columns
+      | Emoji_variant when next < stop && Storage.get text next = 0xfe0f -> 2
+      | Narrow | Emoji_variant -> loop next 1
+      | Zero -> loop next columns
   in
   loop start 0
 
-let truncate ?(preserve_graphemes = false) ?max_bytes ?max_units ?max_scalars ?max_graphemes ?max_columns text =
+let truncate ?(preserve_graphemes = false) ?max_bytes ?max_units ?max_scalars
+    ?max_graphemes ?max_columns text =
   let limit = scalar_prefix ?max_bytes ?max_units ?max_scalars text in
-  let prefix n = if n = Array.length text then text else Array.sub text 0 n in
+  let prefix n = if n = Storage.length text then text else Storage.sub text 0 n in
   match max_graphemes, max_columns with
   | None, None when not preserve_graphemes -> prefix limit
   | _ ->
       let remaining = ref (Option.value ~default:max_int max_graphemes) in
       let columns = ref (Option.value ~default:0 max_columns) in
       let exception Cut of int in
+      let visit span =
+        if span.stop > limit || !remaining = 0 then raise (Cut span.start);
+        decr remaining;
+        if Option.is_some max_columns then (
+          let cost = cluster_columns text span.start span.stop in
+          if cost > !columns then raise (Cut span.start);
+          columns := !columns - cost)
+      in
       try
-        Grapheme.iter Scalars (fun span ->
-          if span.stop > limit || !remaining = 0 then raise (Cut span.start);
-          decr remaining;
-          if Option.is_some max_columns then (
-            let cost = cluster_columns text span in
-            if cost > !columns then raise (Cut span.start);
-            columns := !columns - cost)) text;
+        (if Storage.utf8 then Grapheme.iter Bytes visit text
+         else Grapheme.iter Units visit text);
         text
       with Cut n -> prefix n

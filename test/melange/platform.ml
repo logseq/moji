@@ -4,7 +4,9 @@ let check_strings () =
   let module U = Utf16 in
   List.iter (fun input ->
       let text = Result.get_ok (U.of_js_string input) in
-      assert (U.to_js_string text = input);
+      assert (Obj.repr text == Obj.repr input);
+      assert (Obj.repr (U.of_js_string_lossy input) == Obj.repr input);
+      assert (U.to_js_string text == input);
       assert (equal text (U.of_js_string_lossy input)))
     [""; "\000\r\n"; Js.String.fromCharCodeMany [|0xfeff; 101; 0x301; 0xfeff|];
      {js|中😀|js}; String.make 10000 'a'];

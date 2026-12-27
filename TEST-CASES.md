@@ -38,10 +38,10 @@ for encoding, measuring, conversion, segmentation and indexing.
 | C04 | advance | 0+0, 3+4, max_int+0, max_int+1 | 0, 7, max_int, Overflow |
 | C05 | distance, span | 2 to 5, 2 to 2, 5 to 2 | Lengths 3, 0, Reversed; spans [2,5), [2,2), Reversed |
 | C06 | distance, advance | Every ordered pair including 0 to max_int | Advancing by the distance recovers the end |
-| C07 | Native Utf8.of_string/to_string; Melange Utf16.of_js_string/to_js_string | Empty, NUL, CRLF, leading and internal FEFF, decomposed accents | Exact round trip, preserving line endings and BOM |
+| C07 | Native Utf8.of_string/to_string; Melange Utf16.of_js_string/to_js_string | Empty, NUL, CRLF, leading and internal FEFF, decomposed accents | Store the host string itself and return it directly, preserving line endings and BOM |
 | C08 | Utf8.of_string, of_string_lossy | Native: 41 FF 42 | Invalid_utf8@1; lossy A�B |
 | C09 | Utf16.of_js_string, of_js_string_lossy | Melange: 0041 D800 0042 | Invalid_utf16@1; lossy A�B |
-| C10 | Utf8.of_string_lossy or Utf16.of_js_string_lossy | All well-formed runtime strings on the corresponding target | Equal to strict decoding |
+| C10 | Utf8.of_string_lossy or Utf16.of_js_string_lossy | All well-formed runtime strings on the corresponding target | Reuse the original host string as in strict decoding |
 | C11 | of_scalar, iter | 0000, 007F, 0080, 07FF, 0800, D7FF, E000, FFFF, 10000, 10FFFF | One visit with the original value, including noncharacters |
 | C12 | iter | Empty; A中😀 | No visits; 0041, 4E2D, 1F600 in order |
 | C13 | append | Empty on either side; e then 0301; A then FEFF B | Identity; two scalars; internal BOM retained |
