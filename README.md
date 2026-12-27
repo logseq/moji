@@ -4,66 +4,136 @@ Moji is an OCaml library for immutable Unicode 17.0.0 text. Native and Melange
 share the same scalar representation, codecs and Unicode tables. Only the
 runtime string adapters differ.
 
-## Use Moji
+## Agent guide: choose the boundary first
 
-Install the local package with `opam install .`. Link `moji` on Native or
-`moji.melange` in a Melange library. Both expose the module `Moji`.
+From a checkout, run `opam install .` to install Moji for another project.
+Link `moji` on Native or `moji.melange` on Melange. Both expose `Moji`.
+Decode once at the input boundary, work with immutable `Moji.t`, and encode
+when returning to the host. After `open Moji`, choose by **input type**:
 
-| Boundary | Read | Write |
+| Input | Strict reader | Writer |
 |---|---|---|
-| UTF-8 bytes on either target | `Utf8.decode` | `Utf8.encode` |
-| UTF-16 units on either target | `Utf16.of_units` | `Utf16.to_units` |
-| Native OCaml string | `Utf8.of_string` | `Utf8.to_string` |
-| Melange JavaScript string | `Utf16.of_js_string` | `Utf16.to_js_string` |
+| UTF-8 `bytes` on either target | `Utf8.decode` | `Utf8.encode` |
+| UTF-16 `int array` on either target | `Utf16.of_units` | `Utf16.to_units` |
+| Native OCaml `string` only | `Utf8.of_string` | `Utf8.to_string` |
+| Melange JavaScript `string` only | `Utf16.of_js_string` | `Utf16.to_js_string` |
 
-Use strict decoding to detect malformed input. Choose the `_lossy` variant
-only when replacement is intentional. A JS string containing packed bytes
-must be unpacked according to its protocol before you call `Utf8.decode`.
+Keep host string adapters out of shared code. If a JS string holds packed
+bytes, unpack them according to the protocol before calling `Utf8.decode`.
+Moji cannot infer the encoding.
+
+Strict readers return a result. Report malformed UTF-8 in bytes and malformed
+UTF-16 in code units, not characters. Use the corresponding `_lossy` reader
+only if replacing invalid input with U+FFFD is acceptable. Decoding preserves
+the BOM, whitespace and line endings. Call `Utf8.strip_initial_bom` or
+`Space.trim Space.Ecmascript` explicitly if the protocol requires it.
+
+## Run the examples on both targets
+
+From the repository root, run `opam install . --deps-only`. Save the two
+OCaml blocks below, in order, in `demo/main.ml` (create `demo/` first).
+The examples use fixed inputs and stop on errors. For external input,
+propagate or handle `Error` instead.
+
+### Convert an editor position to a byte offset
+
+The input is A, U+1F600, e and a combining acute accent. The position
+after the emoji is UTF-16 offset 3, not byte offset 3.
 
 ```ocaml
 open Moji
 
-let counts payload =
-  Result.map (fun text ->
-      (length_to_int (measure Bytes text),
-       length_to_int (measure Units text),
-       length_to_int (measure Scalars text),
-       Grapheme.count text))
-    (Utf8.decode payload)
+let text = Result.get_ok (Utf16.of_units [|0x41; 0xD83D; 0xDE00; 0x65; 0x301|])
+
+let () =
+  let after_emoji = Result.get_ok (offset Units 3) in
+  let pos = Result.get_ok (convert ~src:Units ~dst:Bytes text after_emoji) in
+  Printf.printf "%d bytes, %d units, %d scalars, %d graphemes; byte offset %d\n"
+    (length_to_int (measure Bytes text))
+    (length_to_int (measure Units text))
+    (length_to_int (measure Scalars text))
+    (Grapheme.count text) (offset_to_int pos)
 ```
 
-For `A😀e` followed by U+0301, the result is `Ok (8, 5, 4, 3)`. Spans are
-half-open. Offsets track the unit, not the identity of the source text.
-Use `Index.create` for repeated lookups. For a bidirectional walk, keep
-the cursor from `Grapheme.start text` or a successful `Grapheme.at Units text offset`.
-Each move shares the boundary index and leaves the old cursor unchanged.
-Read a position with `Grapheme.position Bytes cursor` or another metric.
-Use `Grapheme.iter` or `Grapheme.count` for one pass without the index.
+Offsets are zero-based and spans are half-open. `offset Units 2` succeeds
+as a number, but converting it here returns `Error Inside_scalar` because
+it splits the surrogate pair. The end is valid; past it gives `Out_of_bounds`.
+The type tracks the unit, **not the source text**. After edits, recompute
+positions and rebuild any `Index.create` index used for repeated conversions
+or slices.
 
-Combine `truncate` limits for bytes, UTF-16 units, scalars, graphemes and
-terminal columns. Use `grapheme_length` and `column_length` for the last two.
-Either one keeps whole clusters even when another limit is tighter. Column
-width is an estimate, not a measurement of rendered text.
+### Highlight a match in the original text
 
-For highlights, search the output
-of `Case.lowercase_mapped` and use `Case.project ~mode:Case.Cover metric mapped hit` to
-recover the original range in the same metric. Use `Case.Exact` to reject partial expansions.
-
-Keep the mapping through every search transform. For example:
+Search `Case.output`, then project the nonempty hit back to `Case.source`
+before slicing. Here the final e in the key occupies one scalar, but the
+highlight must include the original accent.
 
 ```ocaml
-let search_key text =
-  Moji.Case.lowercase_mapped text
-  |> Moji.Case.normalize_mapped Moji.Normalize.NFKC
-  |> Moji.Case.remove_accents_mapped
+let () =
+  let mapped =
+    Case.lowercase_mapped text
+    |> Case.normalize_mapped Normalize.NFKC
+    |> Case.remove_accents_mapped
+  in
+  let start = Result.get_ok (offset Scalars 2) in
+  let stop = end_offset Scalars (Case.output mapped) in
+  let hit = Result.get_ok (span ~start ~stop) in
+  let range = Result.get_ok (Case.project ~mode:Case.Cover Scalars mapped hit) in
+  let original = Result.get_ok (slice Scalars (Case.source mapped) range) in
+  Printf.printf "source [%d, %d): %d UTF-8 bytes\n"
+    (offset_to_int range.start) (offset_to_int range.stop)
+    (Bytes.length (Utf8.encode original))
 ```
 
-Search `Case.output` of this mapping, not the original text. For an E
-followed by U+0301 and x, the key is `ex`. The x projects to the third
-source scalar. The e projects to the E and its accent together.
+`Case.Cover` includes the whole source scalar for a partial expansion.
+Use `Case.Exact` to reject such matches with `Inside_expansion`. Projection
+preserves the metric and cannot undo changes made before `lowercase_mapped`.
+For comparison without highlights, `equal` compares exact scalar sequences;
+apply `Normalize.apply Normalize.NFC` to both sides for canonical equivalence.
+`Case.fold` does default caseless folding, not normalization or locale tailoring.
+
+Run from the root with Node available:
+
+```sh
+mkdir -p demo/web
+echo '(executable (name main) (libraries moji))' > demo/dune
+cat > demo/web/dune <<'EOF'
+(copy_files ../main.ml)
+(melange.emit (target js) (alias js) (libraries moji.melange))
+EOF
+opam exec -- dune exec demo/main.exe
+opam exec -- dune build @demo/web/js
+node _build/default/demo/web/js/demo/web/main.js
+```
+
+Each target prints:
+
+```text
+8 bytes, 5 units, 4 scalars, 3 graphemes; byte offset 5
+source [2, 4): 3 UTF-8 bytes
+```
+
+## Avoid boundary bugs
+
+- **Chunked UTF-8:** Create one `Utf8.Decoder` state per stream with
+  `Utf8.Decoder.create ()`. Call `feed` sequentially, consume each successful
+  result, then check `finish` for a truncated final scalar. A failed call
+  returns no partial text. Failure or finish closes the state. Malformed
+  input takes precedence over cumulative byte overflow (`max_int`).
+  `Invalid_utf8` uses an absolute byte offset; `Invalid_utf8_in_chunk` uses
+  a chunk-relative offset only when the absolute position cannot fit.
+- **Cursor movement:** Use `Grapheme.iter` or `Grapheme.count` for one pass.
+  For repeated moves, retain the new immutable cursor from `Grapheme.next`
+  or `Grapheme.prev` and read `Grapheme.position Units cursor`. Start with
+  `Grapheme.start text`; `Grapheme.at` also accepts scalar boundaries inside
+  a cluster. In contrast, `Utf16.next` mutates its cursor one unit at a time.
+- **Display limits:** `truncate` with byte, unit or scalar limits alone can
+  separate a base from its accent. Add a `max_graphemes` or `max_columns`
+  limit (via `grapheme_length` or `column_length`) to preserve whole clusters
+  under all supplied limits. Columns estimate terminal width, not pixels.
 
 See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
-for error precedence and capacity limits.
+for all signatures, error precedence and capacity limits.
 
 ## Verify the package
 
