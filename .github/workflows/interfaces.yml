@@ -4,19 +4,6 @@ permissions:
   contents: read
 
 jobs:
-  parity:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ocaml-nox
-      - name: Compare shared signatures without runtime string adapters
-        run: |
-          ocamlc -i native/moji.mli > native.sig
-          ocamlc -i melange/moji.mli > melange.sig
-          sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native.shared
-          sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange.shared
-          diff -u native.shared melange.shared
-
   acceptance:
     runs-on: ubuntu-24.04
     steps:
@@ -28,4 +15,13 @@ jobs:
         with:
           ocaml-compiler: '5.5.0'
       - run: opam install . --deps-only --yes
+      - name: Compare shared signatures without runtime string adapters
+        run: |
+          eval "$(opam env)"
+          dune build native/moji.mli melange/moji.mli
+          ocamlc -i _build/default/native/moji.mli > native.sig
+          ocamlc -i _build/default/melange/moji.mli > melange.sig
+          sed -E '/^    val (of_string|of_string_lossy|to_string) :/d' native.sig > native.shared
+          sed -E '/^    val (of_js_string|of_js_string_lossy|to_js_string) :/d' melange.sig > melange.shared
+          diff -u native.shared melange.shared
       - run: opam exec -- test/check.sh

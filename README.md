@@ -162,8 +162,10 @@ source [2, 4): 3 UTF-8 bytes
   clusters, even with a tighter byte budget. Columns estimate terminal width,
   not pixels.
 
-See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
-for all signatures, error precedence and capacity limits.
+See the [shared contract](shared/moji.mli) for signatures, error precedence
+and capacity limits. Dune inserts the [Native Utf8](native/strings.mli.inc)
+or [Melange Utf16](melange/strings.mli.inc) string adapters when building
+each package's `Moji` interface.
 
 ## Verify the package
 

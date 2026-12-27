@@ -13,7 +13,8 @@ val unicode_version : string
 (** The version governing the semantics, ["17.0.0"], not the host version. *)
 
 type t
-(** A validated UTF-8 OCaml string. Valid host input is reused, and exporting
+(** A validated UTF-8 OCaml string on Native or a well-formed JavaScript
+    string on Melange. Valid host input is reused, and exporting
     to the same host returns that string directly without transcoding. *)
 
 type utf8
@@ -84,16 +85,7 @@ val equal : t -> t -> bool
 (** Compare scalar sequences exactly, without normalization. *)
 
 module Utf8 : sig
-  (** Native only: interpret an OCaml string as UTF-8 text. *)
-  val of_string : string -> (t, error) result
-  (** Validate UTF-8 without guessing the encoding. Report [Invalid_utf8] at a byte offset. *)
-
-  val of_string_lossy : string -> t
-  (** Use the same replacement rules as [decode_lossy]. *)
-
-  val to_string : t -> string
-  (** Return UTF-8, keeping an initial U+FEFF without adding a BOM. *)
-
+  (* Utf8 string adapters *)
   val decode : bytes -> (t, error) result
   val decode_lossy : bytes -> t
   val encode : t -> bytes
@@ -127,6 +119,7 @@ module Utf8 : sig
 end
 
 module Utf16 : sig
+  (* Utf16 string adapters *)
   val of_units : int array -> (t, error) result
   (** Read from left to right. Report [Invalid_unit] for integers outside
       0..65535 and [Invalid_utf16] for unpaired surrogates. The earliest

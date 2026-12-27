@@ -61,7 +61,7 @@ invalid += [f'Case.project_to_source ~mode:Case.{mode} Units (Case.lowercase_map
 def check(target, compiler, forbidden):
     with TemporaryDirectory() as root:
         source = Path(root, 'moji.mli')
-        source.write_bytes(Path(target, 'moji.mli').read_bytes())
+        source.write_bytes(Path('_build/default', target, 'moji.mli').read_bytes())
         run([compiler, '-c', source.name], cwd=root, check=True)
         client = Path(root, 'client.ml')
         client.write_text(valid)
@@ -74,5 +74,6 @@ def check(target, compiler, forbidden):
         print(target, 'static contract passed')
 
 
+run(['dune', 'build', 'native/moji.mli', 'melange/moji.mli'], check=True)
 check('native', 'ocamlc', ['Utf16.' + n for n in js])
 check('melange', 'melc', ['Utf8.' + n for n in adapters])
