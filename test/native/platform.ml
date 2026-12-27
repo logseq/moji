@@ -9,7 +9,7 @@ let check_strings () =
       assert (equal text (Result.get_ok (U.decode (Bytes.of_string input)))))
     [""; "\000\r\n"; "\u{feff}e\u{301}\u{feff}"; "中😀"];
   let bad = "A\xffB" in
-  assert (U.of_string bad = Error (Invalid_utf8 (Result.get_ok (offset Bytes 1))));
+  assert (U.of_string bad = Error (Invalid_utf8 (Result.get_ok (offset_of_int Bytes 1))));
   assert (U.to_string (U.of_string_lossy bad) = "A\u{fffd}B")
 
 let read_lines file f =

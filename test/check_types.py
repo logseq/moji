@@ -4,21 +4,24 @@ from tempfile import TemporaryDirectory
 
 valid = """
 open Moji
-let start = Result.get_ok (offset Units 0)
-let stop = Result.get_ok (offset Units 1)
+let start = Result.get_ok (offset_of_int Units 0)
+let stop = Result.get_ok (offset_of_int Units 1)
 let s = Result.get_ok (span ~start ~stop)
 let _ = s.start, s.stop
 let _ = measure Bytes, measure Scalars, measure Units
 let _ = end_offset Units, end_offset Scalars, end_offset Bytes
 let _ = convert ~src:Units ~dst:Scalars, convert ~src:Bytes ~dst:Units, convert ~src:Scalars ~dst:Bytes
-let _ = Case.project ~mode:Case.Exact Bytes, Case.project ~mode:Case.Cover Scalars
+let _ = Case.project_to_source ~mode:Case.Exact Bytes, Case.project_to_source ~mode:Case.Cover Scalars
+let hit = Result.get_ok (Case.output_span ~start ~stop)
+let project t = Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:hit
+let _ = Result.map Case.slice_source (project (of_scalar Uchar.min))
 let _ = Grapheme.start, Grapheme.at Units, Grapheme.position Bytes
 """
 invalid = [
-    'measure Bytes "text"', 'advance 1 (length Units 0 |> Result.get_ok)',
+    'measure Bytes "text"', 'advance 1 (length_of_int Units 0 |> Result.get_ok)',
     'advance start 1', '{start; stop}', '{s with start}',
-    'span ~start ~stop:(Result.get_ok (offset Bytes 0))',
-    'distance ~start ~stop:(Result.get_ok (offset Scalars 0))',
+    'span ~start ~stop:(Result.get_ok (offset_of_int Bytes 0))',
+    'distance ~start ~stop:(Result.get_ok (offset_of_int Scalars 0))',
     'advance start stop', 'advance (measure Units t) stop',
     'advance start (measure Bytes t)', 'slice Bytes t s', 'Index.slice Scalars (Index.create t) s',
     'convert ~src:Bytes ~dst:Units t start',
@@ -29,12 +32,15 @@ invalid = [
     'truncate ~max_scalars:(Result.get_ok (grapheme_length 1)) t',
     'truncate ~max_graphemes:(Result.get_ok (column_length 1)) t',
     'truncate ~max_columns:(measure Scalars t) t',
-    '(Case.project Units (Case.lowercase_mapped t) s : (utf16 span, error) result)',
+    '(Case.project_to_source Units (Case.lowercase_mapped t) ~output_span:hit : (utf16 Case.source_span, error) result)',
+    'Case.slice_source hit', 'slice Units t hit', 'slice Units t (Result.get_ok (project t))',
+    'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:s',
+    'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:(Result.get_ok (project t))',
     'Grapheme.at Bytes t start', 'Grapheme.next (Utf16.cursor t)',
     'Grapheme.prev start', '(Grapheme.position Scalars (Grapheme.start t) : utf8 offset)',
     'Grapheme.iter Units (fun (x : scalar span) -> ignore x) t',
     'Index.text (Case.lowercase_mapped t)', 'Case.source (Index.create t)',
-    'Utf16.next (Utf8.Decoder.create ())', 'Utf8.Decoder.finish (Utf16.cursor t)',
+    'Utf16.take_unit (Utf8.Decoder.create ())', 'Utf8.Decoder.finish (Utf16.cursor t)',
     '(t : Index.index)', '(t : Case.mapped)', '(t : Utf16.cursor)', '(t : Utf8.Decoder.state)',
 ]
 adapters = ['of_string', 'of_string_lossy', 'to_string']
@@ -42,10 +48,10 @@ js = [name.replace('string', 'js_string') for name in adapters]
 invalid += adapters + js
 invalid += [name + ' "x"' for name in
             ('Utf8.decode', 'Utf8.decode_lossy', 'Utf16.of_units', 'Utf16.of_units_lossy')]
-invalid += [f'(Case.project ~mode:Case.{mode} Units (Case.lowercase_mapped t) s : (utf8 span, error) result)'
+invalid += [f'(Case.project_to_source ~mode:Case.{mode} Units (Case.lowercase_mapped t) ~output_span:hit : (utf8 Case.source_span, error) result)'
             for mode in ('Cover', 'Exact')]
-invalid += [f'Case.project ~mode:Case.{mode} Units (Case.lowercase_mapped t) '
-            f'(Result.get_ok (span ~start:(end_offset {metric} t) ~stop:(end_offset {metric} t)))'
+invalid += [f'Case.project_to_source ~mode:Case.{mode} Units (Case.lowercase_mapped t) '
+            f'~output_span:(Result.get_ok (Case.output_span ~start:(end_offset {metric} t) ~stop:(end_offset {metric} t)))'
             for mode in ('Cover', 'Exact') for metric in ('Bytes', 'Scalars')]
 
 

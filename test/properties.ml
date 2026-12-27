@@ -2,7 +2,7 @@ open Moji
 
 let check name condition = if not condition then failwith name
 let ok = Result.get_ok
-let at metric n = ok (offset metric n)
+let at metric n = ok (offset_of_int metric n)
 let range start stop = ok (span ~start ~stop)
 let empty = ok (Utf8.decode Bytes.empty)
 let scalar cp = of_scalar (Uchar.of_int cp)
@@ -85,8 +85,8 @@ let coordinates text cps bytes units =
 let limits text cps bytes units =
   let n = Array.length cps in
   let test b u =
-    let cut = truncate ?max_bytes:(Option.map (fun x -> ok (length Bytes x)) b)
-        ?max_units:(Option.map (fun x -> ok (length Units x)) u) in
+    let cut = truncate ?max_bytes:(Option.map (fun x -> ok (length_of_int Bytes x)) b)
+        ?max_units:(Option.map (fun x -> ok (length_of_int Units x)) u) in
     let fits i = bytes.(i) <= Option.value b ~default:max_int
               && units.(i) <= Option.value u ~default:max_int in
     let result = cut text in
@@ -175,12 +175,17 @@ let projection text cps =
     let split i = i > 0 && i < n && owners.(i-1) = owners.(i) in
     for i = 0 to n-1 do
       for j = i+1 to n do
-        let bounds = range (at metric points.(i)) (at metric points.(j)) in
+        let output_span = ok (Case.output_span ~start:(at metric points.(i))
+            ~stop:(at metric points.(j))) in
+        let project mode =
+          Case.project_to_source ~mode metric mapped ~output_span
+          |> Result.map (fun hit -> let a, b = Case.source_offsets hit in range a b)
+        in
         let cover = Ok (range (at metric source.(owners.(i)))
                           (at metric source.(owners.(j-1)+1))) in
         let exact = if split i || split j then Error Inside_expansion else cover in
-        check "cover" (Case.project ~mode:Cover metric mapped bounds = cover);
-        check "exact" (Case.project ~mode:Exact metric mapped bounds = exact)
+        check "cover" (project Case.Cover = cover);
+        check "exact" (project Case.Exact = exact)
       done
     done
   in

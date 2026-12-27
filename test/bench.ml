@@ -30,16 +30,16 @@ let traversal label text =
   let scan limit =
     let c = Utf16.cursor text in
     for i = 0 to limit - 1 do
-      ignore (visit i (Option.get (Utf16.next c)))
+      ignore (visit i (Option.get (Utf16.take_unit c)))
     done;
-    if limit = n then assert (Utf16.next c = None)
+    if limit = n then assert (Utf16.take_unit c = None)
   in
   test "/early" (fun () -> scan (min 64 n));
   test "/full" (fun () -> scan n)
 
 let index text =
   let n = length_to_int (measure Scalars text) in
-  let pos i = Result.get_ok (offset Scalars i) in
+  let pos i = Result.get_ok (offset_of_int Scalars i) in
   let rng = Random.State.make [|42|] in
   let spans = Array.init 10000 (fun _ ->
       let start = Random.State.int rng (n - 32) in

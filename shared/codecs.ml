@@ -182,7 +182,7 @@ module Utf16 = struct
 
   let cursor text = { text; index = 0; pending = None }
 
-  let next c =
+  let take_unit c =
     match c.pending with
     | Some _ as unit ->
         c.pending <- None;
@@ -199,11 +199,11 @@ module Utf16 = struct
   let fold_units f init text =
     let c = cursor text in
     let rec loop acc =
-      match next c with None -> acc | Some u -> loop (f acc u)
+      match take_unit c with None -> acc | Some u -> loop (f acc u)
     in
     loop init
 
   let to_units text =
     let c = cursor text in
-    Array.init (measure Units text) (fun _ -> Option.get (next c))
+    Array.init (measure Units text) (fun _ -> Option.get (take_unit c))
 end

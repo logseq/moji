@@ -9,7 +9,7 @@ let check_strings () =
     [""; "\000\r\n"; Js.String.fromCharCodeMany [|0xfeff; 101; 0x301; 0xfeff|];
      {js|中😀|js}; String.make 10000 'a'];
   let bad = Js.String.fromCharCodeMany [|65; 0xd800; 66|] in
-  assert (U.of_js_string bad = Error (Invalid_utf16 (Result.get_ok (offset Units 1))));
+  assert (U.of_js_string bad = Error (Invalid_utf16 (Result.get_ok (offset_of_int Units 1))));
   assert (U.to_units (U.of_js_string_lossy bad) = [|65; 0xfffd; 66|]);
   assert (U.to_units (Result.get_ok (U.of_js_string {js|中😀|js})) =
           [|0x4e2d; 0xd83d; 0xde00|]);

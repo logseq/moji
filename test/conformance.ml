@@ -135,7 +135,7 @@ let grapheme row =
     let pos = ref 0 in
     let points = Array.init (n+1) (fun i ->
       if i > 0 then pos := !pos + width chars.(i-1);
-      Result.get_ok (offset metric !pos)) in
+      Result.get_ok (offset_of_int metric !pos)) in
     let expected = ref [] and start = ref points.(0) in
     for i = 1 to n do
       if breaks.(i) then begin

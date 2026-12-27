@@ -46,7 +46,7 @@ open Moji
 let text = Result.get_ok (Utf16.of_units [|0x41; 0xD83D; 0xDE00; 0x65; 0x301|])
 
 let () =
-  let after_emoji = Result.get_ok (offset Units 3) in
+  let after_emoji = Result.get_ok (offset_of_int Units 3) in
   let pos = Result.get_ok (convert ~src:Units ~dst:Bytes text after_emoji) in
   Printf.printf "%d bytes, %d units, %d scalars, %d graphemes; byte offset %d\n"
     (length_to_int (measure Bytes text))
@@ -55,7 +55,7 @@ let () =
     (Grapheme.count text) (offset_to_int pos)
 ```
 
-Offsets are zero-based and spans are half-open. `offset Units 2` succeeds
+Offsets are zero-based and spans are half-open. `offset_of_int Units 2` succeeds
 as a number, but converting it here returns `Error Inside_scalar` because
 it splits the surrogate pair. The end is valid; past it gives `Out_of_bounds`.
 The type tracks the unit, **not the source text**. After edits, recompute
@@ -75,15 +75,21 @@ let () =
     |> Case.normalize_mapped Normalize.NFKC
     |> Case.remove_accents_mapped
   in
-  let start = Result.get_ok (offset Scalars 2) in
+  let start = Result.get_ok (offset_of_int Scalars 2) in
   let stop = end_offset Scalars (Case.output mapped) in
-  let hit = Result.get_ok (span ~start ~stop) in
-  let range = Result.get_ok (Case.project ~mode:Case.Cover Scalars mapped hit) in
-  let original = Result.get_ok (slice Scalars (Case.source mapped) range) in
+  let output_span = Result.get_ok (Case.output_span ~start ~stop) in
+  let hit = Result.get_ok
+      (Case.project_to_source ~mode:Case.Cover Scalars mapped ~output_span) in
+  let first, last = Case.source_offsets hit in
+  let original = Case.slice_source hit in
   Printf.printf "source [%d, %d): %d UTF-8 bytes\n"
-    (offset_to_int range.start) (offset_to_int range.stop)
+    (offset_to_int first) (offset_to_int last)
     (Bytes.length (Utf8.encode original))
 ```
+
+An `output_span` cannot be passed to `slice` or `Case.slice_source`.
+The projected `source_span` retains the original text, so slicing needs no
+second text argument.
 
 `Case.Cover` includes the whole source scalar for a partial expansion.
 Use `Case.Exact` to reject such matches with `Inside_expansion`. Projection
@@ -126,11 +132,13 @@ source [2, 4): 3 UTF-8 bytes
   For repeated moves, retain the new immutable cursor from `Grapheme.next`
   or `Grapheme.prev` and read `Grapheme.position Units cursor`. Start with
   `Grapheme.start text`; `Grapheme.at` also accepts scalar boundaries inside
-  a cluster. In contrast, `Utf16.next` mutates its cursor one unit at a time.
+  a cluster. In contrast, `Utf16.take_unit` mutates its cursor one unit at a time.
 - **Display limits:** `truncate` with byte, unit or scalar limits alone can
-  separate a base from its accent. Add a `max_graphemes` or `max_columns`
-  limit (via `grapheme_length` or `column_length`) to preserve whole clusters
-  under all supplied limits. Columns estimate terminal width, not pixels.
+  separate a base from its accent. Use `length_of_int Bytes n` to check a byte
+  budget, then call `truncate ~preserve_graphemes:true ~max_bytes text`
+  with the checked length. Grapheme and column limits always preserve whole
+  clusters, even with a tighter byte budget. Columns estimate terminal width,
+  not pixels.
 
 See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
 for all signatures, error precedence and capacity limits.

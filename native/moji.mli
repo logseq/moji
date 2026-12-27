@@ -51,8 +51,8 @@ type error =
     endpoint within a scalar with [Inside_scalar]. The end itself is valid.
     These checks also apply to identity conversions, empty spans and indexes. *)
 
-val offset : 'u metric -> int -> ('u offset, error) result
-val length : 'u metric -> int -> ('u length, error) result
+val offset_of_int : 'u metric -> int -> ('u offset, error) result
+val length_of_int : 'u metric -> int -> ('u length, error) result
 (** Both numeric constructors return [Negative n] for a negative input [n]. *)
 
 val offset_to_int : 'u offset -> int
@@ -148,7 +148,7 @@ module Utf16 : sig
 
   type cursor
   val cursor : t -> cursor
-  val next : cursor -> int option
+  val take_unit : cursor -> int option
   (** Each cursor is independent and mutable. Advance one unit at a time
       in constant auxiliary space. Repeated reads after exhaustion return [None]. *)
 end
@@ -167,11 +167,14 @@ val column_length : int -> (column length, error) result
 (** Both constructors reject negative counts with [Error (Negative n)]. *)
 
 val truncate :
+  ?preserve_graphemes:bool ->
   ?max_bytes:utf8 length -> ?max_units:utf16 length -> ?max_scalars:scalar length ->
   ?max_graphemes:grapheme length -> ?max_columns:column length -> t -> t
 (** Return the longest prefix that fits every limit, or the input without limits.
     Byte, unit and scalar limits alone can split a grapheme but never a scalar.
-    Either a grapheme or a column limit preserves whole extended graphemes.
+    Set [preserve_graphemes] to true to keep whole extended graphemes.
+    It defaults to false. Grapheme and column limits always keep whole
+    graphemes, even when the flag is false.
 
     Columns estimate terminal width without interpreting tabs or escape sequences.
     Each cluster costs the maximum width of its scalars. Marks, controls, format
@@ -224,8 +227,17 @@ module Case : sig
 
   type projection = Cover | Exact
 
-  val project :
-    mode:projection -> 'u metric -> mapped -> 'u span -> ('u span, error) result
+  type 'u output_span
+  type 'u source_span
+
+  val output_span :
+    start:'u offset -> stop:'u offset -> ('u output_span, error) result
+  (** Build a search hit in output coordinates. Reject reversed endpoints.
+      The caller must use offsets from the same mapped output. *)
+
+  val project_to_source :
+    mode:projection -> 'u metric -> mapped -> output_span:'u output_span ->
+    ('u source_span, error) result
   (** Map a nonempty span in [output] to the smallest span in [source]
       covering all contributing scalars, in the same metric.
       [Cover] includes the whole source
@@ -238,6 +250,12 @@ module Case : sig
       Check bounds, then scalar boundaries, then reject empty spans with
       [Empty_match] before checking expansion boundaries. Neither mode
       undoes transformations performed before [lowercase_mapped]. *)
+
+  val source_offsets : 'u source_span -> 'u offset * 'u offset
+  (** Return the inclusive start and exclusive stop for highlighting. *)
+
+  val slice_source : 'u source_span -> t
+  (** Slice the original text retained by the projected span. *)
 end
 
 module Space : sig

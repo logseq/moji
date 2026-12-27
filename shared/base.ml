@@ -28,8 +28,8 @@ type error =
 
 let unicode_version = "17.0.0"
 let nonnegative n = if n < 0 then Error (Negative n) else Ok n
-let offset _ = nonnegative
-let length = offset
+let offset_of_int _ = nonnegative
+let length_of_int = offset_of_int
 let offset_to_int n = n
 let length_to_int n = n
 

@@ -2,8 +2,8 @@ open Moji
 
 let check id condition = if not condition then failwith id
 let ok id = function Ok x -> x | Error _ -> failwith id
-let off m n = ok "offset" (offset m n)
-let len m n = ok "length" (length m n)
+let off m n = ok "offset" (offset_of_int m n)
+let len m n = ok "length" (length_of_int m n)
 let range m a b = ok "span" (span ~start:(off m a) ~stop:(off m b))
 let endpoints s = offset_to_int s.start, offset_to_int s.stop
 
@@ -31,8 +31,8 @@ let expect_result id expected actual =
 
 let coordinates m =
   List.iter (fun n ->
-      check "C02 offset" (offset m n = Error (Negative n));
-      check "C02 length" (length m n = Error (Negative n))) [-1; min_int];
+      check "C02 offset" (offset_of_int m n = Error (Negative n));
+      check "C02 length" (length_of_int m n = Error (Negative n))) [-1; min_int];
   let points = [0; 1; 2; 5; max_int] in
   List.iter (fun a ->
       let start = off m a in
@@ -112,9 +112,9 @@ let traversal t =
   let cursor = Utf16.cursor t in
   let count = Utf16.fold_units (fun i u ->
       check "W15" (i < Array.length units && u = units.(i) &&
-                   Utf16.next cursor = Some u);
+                   Utf16.take_unit cursor = Some u);
       i + 1) 0 t in
-  check "W15" (count = Array.length units && Utf16.next cursor = None)
+  check "W15" (count = Array.length units && Utf16.take_unit cursor = None)
 
 let () =
   List.iter (fun (id, xs, b, u, s, g) ->
@@ -352,14 +352,14 @@ let () =
   check "W13" (Utf16.fold_units (fun _ _ -> failwith "W13") 7 empty = 7);
   let a = Utf16.cursor (scalar smile) and b = Utf16.cursor t in
   let exhausted c =
-    check "W14" (Utf16.next c = None && Utf16.next c = None)
+    check "W14" (Utf16.take_unit c = None && Utf16.take_unit c = None)
   in
   exhausted (Utf16.cursor empty);
-  check "W14" (Utf16.next a = Some 0xd83d && Utf16.next b = Some 0x41);
-  check "W14" (Utf16.next a = Some 0xde00);
+  check "W14" (Utf16.take_unit a = Some 0xd83d && Utf16.take_unit b = Some 0x41);
+  check "W14" (Utf16.take_unit a = Some 0xde00);
   exhausted a;
-  check "W14" (Utf16.next b = Some 0xd83d && Utf16.next b = Some 0xde00 &&
-               Utf16.next b = Some 0x4e2d);
+  check "W14" (Utf16.take_unit b = Some 0xd83d && Utf16.take_unit b = Some 0xde00 &&
+               Utf16.take_unit b = Some 0x4e2d);
   exhausted b;
   traversal (ok "W15" (Utf16.of_units (Array.init 40000 (fun i -> units.(i mod 4)))))
 
@@ -462,6 +462,8 @@ let () =
   let columns n = ok "columns" (column_length n) in
   List.iter (fun (k, prefix) -> expect "P17" (Array.sub xs 0 k) prefix)
     [1, truncate ~max_scalars:(len Scalars 1) t;
+     0, truncate ~preserve_graphemes:true ~max_bytes:(len Bytes 1) t;
+     3, truncate ~preserve_graphemes:true ~max_scalars:(len Scalars 5) t;
      2, truncate ~max_graphemes:(clusters 1) t;
      3, truncate ~max_columns:(columns 4) t;
      6, truncate ~max_columns:(columns 6) t;
@@ -526,6 +528,17 @@ let () =
   expect "K05" accent (fold (text accent));
   let mapped xs = lowercase_mapped (text xs) in
   let twice = mapped expansion and once = mapped [|0x130; 0x78|] in
+  let project ~mode metric mapped (bounds : _ span) =
+    let output_span = ok "hit" (output_span ~start:bounds.start ~stop:bounds.stop) in
+    project_to_source ~mode metric mapped ~output_span
+    |> Result.map (fun hit ->
+      let start, stop = source_offsets hit in
+      ok "source" (span ~start ~stop))
+  in
+  let hit = ok "K07" (output_span ~start:(off Scalars 2) ~stop:(off Scalars 3)) in
+  let original = ok "K07" (project_to_source ~mode:Exact Scalars
+      (mapped [|0x130; 0x78; 0x79|]) ~output_span:hit) in
+  expect "K07 original x" [|0x78|] (slice_source original);
   expect "K06" [|0x69; 0x307; 0x69; 0x307; 0x78|] (output twice);
   List.iter (fun mode ->
     check "K07 bytes" (project ~mode Bytes once (range Bytes 3 4) = Ok (range Bytes 2 3));

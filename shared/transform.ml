@@ -188,7 +188,12 @@ module Case = struct
         then Error Inside_expansion
         else Ok !cover
 
-  let project ~mode metric m span =
+  type 'u output_span = 'u span
+  type 'u source_span = { text : t; origin : scalar span; bounds : 'u span }
+
+  let output_span = span
+
+  let project_to_source ~mode metric m ~output_span:span =
     let ( let* ) = Result.bind in
     let index = convert ~src:metric ~dst:Scalars m.output in
     let* stop = index span.stop in
@@ -199,7 +204,12 @@ module Case = struct
       let source_offset = convert ~src:Scalars ~dst:metric m.source in
       let* start = source_offset origin.start in
       let* stop = source_offset origin.stop in
-      Ok { start; stop }
+      Ok { text = m.source; origin; bounds = { start; stop } }
+
+  let source_offsets hit = hit.bounds.start, hit.bounds.stop
+
+  let slice_source { text; origin; _ } =
+    Array.sub text origin.start (origin.stop - origin.start)
 end
 
 module Space = struct
@@ -325,11 +335,11 @@ let cluster_columns text { start; stop } =
   in
   loop start 0
 
-let truncate ?max_bytes ?max_units ?max_scalars ?max_graphemes ?max_columns text =
+let truncate ?(preserve_graphemes = false) ?max_bytes ?max_units ?max_scalars ?max_graphemes ?max_columns text =
   let limit = scalar_prefix ?max_bytes ?max_units ?max_scalars text in
   let prefix n = if n = Array.length text then text else Array.sub text 0 n in
   match max_graphemes, max_columns with
-  | None, None -> prefix limit
+  | None, None when not preserve_graphemes -> prefix limit
   | _ ->
       let remaining = ref (Option.value ~default:max_int max_graphemes) in
       let columns = ref (Option.value ~default:0 max_columns) in

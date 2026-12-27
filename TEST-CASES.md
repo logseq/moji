@@ -20,7 +20,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T05 | slice, Index.slice | Byte span with Units; scalar span with Bytes | Reject |
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
 | T07 | truncate | Pass a unit length or byte offset as max_bytes, a byte length as max_units, or mix up scalar, grapheme and column lengths | Reject |
-| T08 | Case.project | Span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
+| T08 | Case.project_to_source, slice_source | Mix output, source and ordinary spans; span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
 | T09 | Grapheme.at, position, next, prev, iter | Mismatch offset or callback span with selected metric; pass a UTF-16 cursor or an offset to movement | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
@@ -33,7 +33,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
 | C01 | unicode_version | Both targets under different locales | 17.0.0 |
-| C02 | offset, length | Each metric with -1 and min_int | Negative carrying the input |
+| C02 | offset_of_int, length_of_int | Each metric with -1 and min_int | Negative carrying the input |
 | C03 | offset_to_int, length_to_int | Construct and read 0, 1, max_int in each metric | Same number, no text validation |
 | C04 | advance | 0+0, 3+4, max_int+0, max_int+1 | 0, 7, max_int, Overflow |
 | C05 | distance, span | 2 to 5, 2 to 2, 5 to 2 | Lengths 3, 0, Reversed; spans [2,5), [2,2), Reversed |
@@ -133,7 +133,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | W11 | Unit offset | D83D DE00 DC00 | Invalid_utf16@2; 😀� |
 | W12 | Ownership | Overwrite source or output array | Text and later exports unchanged |
 | W13 | fold_units | A😀中; empty | A unit accumulator visits 0041 D83D DE00 4E2D in order; a count starting at 7 yields 11; empty input makes no calls and returns the initial accumulator |
-| W14 | cursor, next | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
+| W14 | cursor, take_unit | 😀; empty; interleaved cursors | D83D then DE00 then always None; empty always None; independent positions |
 | W15 | Traversal equivalence | All V vectors and long strings, pausing and resuming cursors | Fold and cursor agree with to_units without skips or repeats |
 
 ## P Slicing, conversion and indexing
@@ -156,7 +156,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | P14 | truncate | 200 copies of A then 😀; 50 copies of 😀; both limited to (200,160) | 160 copies of A; 50 copies of 😀 |
 | P15 | Index.create, Index.text | Empty, ASCII, mixed and repeated content; interleave indexes | Original text for each; independent queries |
 | P16 | Index.convert, Index.slice | Repeat all conversion and slicing cases in forward, reverse and random order | Identical results and error precedence to direct operations |
-| P17 | truncate | e + 0301, 中, woman technologist, heart + FE0F. Limit by scalar, grapheme or column, alone or with a tighter limit | One scalar keeps e. One grapheme keeps the accent too. Column limits 4, 6 and 7 retain 2, 3 and 4 whole clusters. Mixed limits never split a cluster when a grapheme or column limit applies. |
+| P17 | truncate | e + 0301, 中, woman technologist, heart + FE0F. Limit by scalar, grapheme or column, alone or with a tighter limit | One scalar keeps e by default. With preserve_graphemes, one byte keeps nothing and five scalars keep only the accented e and 中. One grapheme keeps the accent too. Column limits 4, 6 and 7 retain 2, 3 and 4 whole clusters. Mixed limits never split a cluster when a grapheme or column limit applies. |
 
 ## N Normalize
 
@@ -182,12 +182,12 @@ Unless marked otherwise, example spans use UTF-16 units. Check projection in all
 | K04 | uppercase, fold | ß and ﬃ | SS and FFI; ss and ffi |
 | K05 | fold | Σ, σ, ς; İ; é vs e + 0301 | All three become σ; i + 0307; final pair remains distinct |
 | K06 | source, output | İİx, empty and V vectors | Source unchanged; output equals whole-text lowercase, first output i + 0307 + i + 0307 + x |
-| K07 | project (Cover and Exact) | Output of İİx at [4,5), [0,2), [0,5) | Both give [2,3), [0,1), [0,3) |
-| K08 | project (Cover and Exact) | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); Exact always Inside_expansion |
-| K09 | project (Cover and Exact) | Output of İİx at [1,3) | Cover [0,2); Exact Inside_expansion |
-| K10 | project (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
-| K11 | project (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
-| K12 | project (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
+| K07 | project_to_source (Cover and Exact) | Output of İİx at [4,5), [0,2), [0,5); slice projected [2,3) from lowercase İxy | Both give [2,3), [0,1), [0,3); slice returns x, not y |
+| K08 | project_to_source (Cover and Exact) | Output of İx at [0,1), [1,2), [1,3) | Cover [0,1), [0,1), [0,2); Exact always Inside_expansion |
+| K09 | project_to_source (Cover and Exact) | Output of İİx at [1,3) | Cover [0,2); Exact Inside_expansion |
+| K10 | project_to_source (Cover and Exact) | Output of İ😀 at [2,4), [2,3), [3,3), [3,5) | [1,3), Inside_scalar, Inside_scalar, Out_of_bounds |
+| K11 | project_to_source (Cover and Exact) | Output of İx at [1,1), [3,3); empty at [0,0) | Empty_match before checking expansion boundaries |
+| K12 | project_to_source (Cover and Exact) | ASCII, CJK and emoji without length changes | All valid nonempty spans retain coordinates; surrogate pairs are indivisible |
 | K13 | Conformance | UnicodeData.txt, SpecialCasing.txt and CaseFolding.txt | Full default mappings including language-independent context; use C/F and exclude T/S for folding |
 | K14 | mapped lowercase, NFKC and accent removal | E + 0301 + X + FB03; a + 0327 + 0301 | Recover X and the accented E; Exact rejects partial ligatures and overlapping source ranges |
 
