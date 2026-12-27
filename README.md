@@ -162,10 +162,10 @@ source [2, 4): 3 UTF-8 bytes
   clusters, even with a tighter byte budget. Columns estimate terminal width,
   not pixels.
 
-See the [shared contract](shared/moji.mli) for signatures, error precedence
-and capacity limits. Dune inserts the [Native Utf8](native/strings.mli.inc)
-or [Melange Utf16](melange/strings.mli.inc) string adapters when building
-each package's `Moji` interface.
+Both targets include the [shared contract](shared/moji_intf.mli) for signatures,
+error precedence and capacity limits. [Native](native/moji.mli) extends `Utf8`
+with OCaml string adapters; [Melange](melange/moji.mli) extends `Utf16` with
+JavaScript string adapters.
 
 ## Verify the package
 

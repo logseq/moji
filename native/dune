@@ -1,11 +1,8 @@
 (copy_files ../shared/*.ml)
-
-(rule
- (target moji.mli)
- (action
-  (with-stdout-to %{target}
-   (run %{ocaml} %{dep:../tools/interface.ml} Utf8 %{dep:strings.mli.inc} %{dep:../shared/moji.mli}))))
+(copy_files ../shared/moji_intf.mli)
 
 (library
+ (private_modules moji_intf)
+ (modules_without_implementation moji_intf)
  (name moji)
  (public_name moji))

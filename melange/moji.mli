@@ -1,3 +1,6 @@
+include Moji_intf.S
+
+module Utf16 : sig
   (** Melange only: interpret a JavaScript string as text, not packed bytes. *)
   val of_js_string : string -> (t, error) result
   (** Validate surrogate pairs; [Invalid_utf16] uses a code-unit offset.
@@ -9,3 +12,6 @@
 
   val to_js_string : t -> string
   (** Return JS text preserving U+FEFF, not serialized UTF-16 bytes. *)
+
+  include module type of Utf16
+end
