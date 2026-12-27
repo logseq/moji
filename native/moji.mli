@@ -201,9 +201,10 @@ module Case : sig
   type projection = Cover | Exact
 
   val project :
-    mode:projection -> mapped -> utf16 span -> (utf16 span, error) result
+    mode:projection -> 'u metric -> mapped -> 'u span -> ('u span, error) result
   (** Map a nonempty span in [output] to the smallest span in [source]
-      covering all contributing scalars. [Cover] includes the whole source
+      covering all contributing scalars, in the same metric.
+      [Cover] includes the whole source
       scalar even for a partial match of its expansion. [Exact] instead
       returns [Inside_expansion] if either endpoint splits an expansion.
       For example, matching only the i in the lowercase expansion of U+0130
@@ -232,9 +233,21 @@ module Grapheme : sig
   val iter : 'u metric -> ('u span -> unit) -> t -> unit
   (** Visit every nonempty cluster span in text order. *)
 
-  val next : 'u metric -> t -> 'u offset -> ('u offset option, error) result
-  val prev : 'u metric -> t -> 'u offset -> ('u offset option, error) result
-  (** Find the nearest strictly later or earlier cluster boundary from any
-      scalar boundary, even inside a cluster. Return [Ok None] when no such
-      boundary exists in that direction. *)
+  val count : t -> int
+  (** Count clusters without building a cursor. *)
+
+  type cursor
+  (** Immutable position bound to one text. Creation takes linear time and
+      space. Movement and position lookup take constant time and share the
+      original index. *)
+
+  val start : t -> cursor
+  val at : 'u metric -> t -> 'u offset -> (cursor, error) result
+  (** Start at zero or at any checked scalar boundary, even inside a cluster. *)
+
+  val position : 'u metric -> cursor -> 'u offset
+  val next : cursor -> cursor option
+  val prev : cursor -> cursor option
+  (** Move to the nearest strictly later or earlier cluster boundary.
+      Return [None] at the corresponding end. *)
 end

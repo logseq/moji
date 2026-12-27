@@ -124,9 +124,9 @@ module Case = struct
     let output = map ~owners Lower source in
     { source; output; owners = Dynarray.to_array owners }
 
-  let project ~mode m span =
+  let project ~mode metric m span =
     let ( let* ) = Result.bind in
-    let index = convert ~src:Units ~dst:Scalars m.output in
+    let index = convert ~src:metric ~dst:Scalars m.output in
     let* stop = index span.stop in
     let* start = index span.start in
     let splits i =
@@ -135,9 +135,9 @@ module Case = struct
     if start = stop then Error Empty_match
     else if mode = Exact && (splits start || splits stop) then Error Inside_expansion
     else
-      let units = convert ~src:Scalars ~dst:Units m.source in
-      let* start = units m.owners.(start) in
-      let* stop = units (m.owners.(stop - 1) + 1) in
+      let source_offset = convert ~src:Scalars ~dst:metric m.source in
+      let* start = source_offset m.owners.(start) in
+      let* stop = source_offset (m.owners.(stop - 1) + 1) in
       Ok { start; stop }
 end
 
@@ -203,20 +203,46 @@ module Grapheme = struct
       pos := checked_add !pos (width metric cp)) text;
     if !pos > 0 then finish ()
 
-  let seek forward metric text offset =
-    match convert ~src:metric ~dst:Scalars text offset with
-    | Error e -> Error e
-    | Ok target ->
-        let exception Found of int in
-        try
-          iter Scalars (fun span ->
-            if forward && span.stop > target then raise (Found span.stop)
-            else if not forward && span.stop >= target && target > 0 then
-              raise (Found span.start)) text;
-          Ok None
-        with Found i ->
-          Result.map Option.some (convert ~src:Scalars ~dst:metric text i)
+  let count text =
+    let n = ref 0 in
+    iter Scalars (fun _ -> incr n) text;
+    !n
 
-  let next metric = seek true metric
-  let prev metric = seek false metric
+  type cursor = {
+    index : Index.index;
+    ends : int array;
+    scalar : int;
+    completed : int;
+  }
+
+  let cursor text scalar =
+    let ends = Dynarray.create () and completed = ref 0 in
+    iter Scalars (fun span ->
+      Dynarray.add_last ends span.stop;
+      if span.stop <= scalar then incr completed) text;
+    { index = Index.create text; ends = Dynarray.to_array ends;
+      scalar; completed = !completed }
+
+  let start text = cursor text 0
+
+  let at metric text offset =
+    let* scalar = locate metric text offset in
+    try Ok (cursor text scalar) with Invalid_argument _ -> Error Overflow
+
+  let position metric c =
+    Result.get_ok (Index.convert ~src:Scalars ~dst:metric c.index c.scalar)
+
+  let boundary_at c n = if n = 0 then 0 else c.ends.(n - 1)
+
+  let next c =
+    if c.completed = Array.length c.ends then None
+    else Some { c with scalar = c.ends.(c.completed); completed = c.completed + 1 }
+
+  let prev c =
+    if c.scalar = 0 then None
+    else
+      let completed =
+        if boundary_at c c.completed = c.scalar then c.completed - 1 else c.completed
+      in
+      Some { c with scalar = boundary_at c completed; completed }
 end

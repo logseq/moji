@@ -25,20 +25,24 @@ open Moji
 
 let counts payload =
   Result.map (fun text ->
-      let clusters = ref 0 in
-      Grapheme.iter Units (fun _ -> incr clusters) text;
       (length_to_int (measure Bytes text),
        length_to_int (measure Units text),
        length_to_int (measure Scalars text),
-       !clusters))
+       Grapheme.count text))
     (Utf8.decode payload)
 ```
 
 For `A😀e` followed by U+0301, the result is `Ok (8, 5, 4, 3)`. Spans are
 half-open. Offsets track the unit, not the identity of the source text.
-Use `Index.create` for repeated lookups. For highlights, search the output
-of `Case.lowercase_mapped` and use `Case.project ~mode:Case.Cover` to
-recover the original range. Use `Case.Exact` to reject partial expansions.
+Use `Index.create` for repeated lookups. For a bidirectional walk, keep
+the cursor from `Grapheme.start text` or a successful `Grapheme.at Units text offset`.
+Each move shares the boundary index and leaves the old cursor unchanged.
+Read a position with `Grapheme.position Bytes cursor` or another metric.
+Use `Grapheme.iter` or `Grapheme.count` for one pass without the index.
+
+For highlights, search the output
+of `Case.lowercase_mapped` and use `Case.project ~mode:Case.Cover metric mapped hit` to
+recover the original range in the same metric. Use `Case.Exact` to reject partial expansions.
 
 See the [Native](native/moji.mli) and [Melange](melange/moji.mli) contracts
 for error precedence and capacity limits.

@@ -511,9 +511,14 @@ let () =
   let mapped xs = lowercase_mapped (text xs) in
   let twice = mapped expansion and once = mapped [|0x130; 0x78|] in
   expect "K06" [|0x69; 0x307; 0x69; 0x307; 0x78|] (output twice);
+  List.iter (fun mode ->
+    check "K07 bytes" (project ~mode Bytes once (range Bytes 3 4) = Ok (range Bytes 2 3));
+    check "K07 scalars" (project ~mode Scalars once (range Scalars 2 3) = Ok (range Scalars 1 2));
+    check "K10 bytes" (project ~mode Bytes once (range Bytes 1 2) = Error Inside_scalar))
+    [Cover; Exact];
   let projection id t a b cover exact =
     let test mode result =
-      check id (Result.map endpoints (project ~mode t (range Units a b)) = result)
+      check id (Result.map endpoints (project ~mode Units t (range Units a b)) = result)
     in
     test Cover cover;
     test Exact exact
@@ -576,6 +581,7 @@ let () =
 
 let () =
   let clusters id m t boundaries =
+    check id (Grapheme.count t = List.length boundaries - 1);
     let remaining = ref boundaries in
     Grapheme.iter m (fun span ->
         match !remaining with
@@ -587,11 +593,21 @@ let () =
   in
   let step id m t n next prev =
     let pos = off m n in
-    let read result = Result.map (Option.map offset_to_int) result in
-    check (id ^ " next") (read (Grapheme.next m t pos) = next);
-    check (id ^ " prev") (read (Grapheme.prev m t pos) = prev)
+    let read move =
+      Result.map (fun c -> Option.map (fun p -> offset_to_int (Grapheme.position m p)) (move c))
+        (Grapheme.at m t pos)
+    in
+    check (id ^ " next") (read Grapheme.next = next);
+    check (id ^ " prev") (read Grapheme.prev = prev)
   in
   let sample = text (Array.concat [[|0x41|]; family; [|0x42|]]) in
+  let middle = Result.get_ok (Grapheme.at Scalars sample (off Scalars 2)) in
+  let after = Option.get (Grapheme.next middle) in
+  check "G02 position" (Grapheme.position Bytes after = off Bytes 26 &&
+                        Grapheme.position Units after = off Units 12 &&
+                        Grapheme.position Scalars middle = off Scalars 2);
+  check "G03 skip interior" (Grapheme.position Scalars (Option.get (Grapheme.prev after)) =
+                            off Scalars 1);
   let metric m boundaries =
     clusters "G01" m empty [0];
     step "G01" m empty 0 (Ok None) (Ok None);

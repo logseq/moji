@@ -159,7 +159,7 @@ let unit_array a =
   let expected, error = loop 0 [] None in
   check_decoding "UTF-16" expected error (Utf16.of_units a) (Utf16.of_units_lossy a)
 
-let projection text cps units =
+let projection text cps =
   let mapped = Case.lowercase_mapped text in
   let output = Case.output mapped in
   check "lowercase" (equal output (Case.lowercase text));
@@ -169,29 +169,41 @@ let projection text cps units =
     |> List.concat |> Array.of_list in
   let n = Array.length owners in
   check "lowercase size" (length_to_int (measure Scalars output) = n);
-  let points = prefixes unit_width (Array.of_list (scalars output)) in
-  let split i = i > 0 && i < n && owners.(i-1) = owners.(i) in
-  for i = 0 to n-1 do
-    for j = i+1 to n do
-      let bounds = range (at Units points.(i)) (at Units points.(j)) in
-      let cover = Ok (range (at Units units.(owners.(i)))
-                        (at Units units.(owners.(j-1)+1))) in
-      let exact = if split i || split j then Error Inside_expansion else cover in
-      check "cover" (Case.project ~mode:Cover mapped bounds = cover);
-      check "exact" (Case.project ~mode:Exact mapped bounds = exact)
+  let output_cps = Array.of_list (scalars output) in
+  let verify metric width =
+    let points = prefixes width output_cps and source = prefixes width cps in
+    let split i = i > 0 && i < n && owners.(i-1) = owners.(i) in
+    for i = 0 to n-1 do
+      for j = i+1 to n do
+        let bounds = range (at metric points.(i)) (at metric points.(j)) in
+        let cover = Ok (range (at metric source.(owners.(i)))
+                          (at metric source.(owners.(j-1)+1))) in
+        let exact = if split i || split j then Error Inside_expansion else cover in
+        check "cover" (Case.project ~mode:Cover metric mapped bounds = cover);
+        check "exact" (Case.project ~mode:Exact metric mapped bounds = exact)
+      done
     done
-  done
+  in
+  verify Bytes byte_width;
+  verify Units unit_width;
+  verify Scalars (fun _ -> 1)
 
 let clusters metric text =
-  let last = ref (at metric 0) in
-  check "first" (Grapheme.prev metric text !last = Ok None);
-  Grapheme.iter metric (fun {start; stop} ->
-    check "partition" (start = !last && offset_to_int stop > offset_to_int start);
-    check "forward" (Grapheme.next metric text start = Ok (Some stop));
-    check "backward" (Grapheme.prev metric text stop = Ok (Some start));
+  let open Grapheme in
+  let first = start text in
+  let cursor = ref first and seen = ref 0 in
+  check "first" (prev first = None);
+  iter metric (fun {start; stop} ->
+    check "partition" (position metric !cursor = start && offset_to_int stop > offset_to_int start);
+    let after = Option.get (next !cursor) in
+    check "forward" (position metric after = stop);
+    check "backward" (position metric (Option.get (prev after)) = start);
     record (offset_to_int stop);
-    last := stop) text;
-  check "last" (!last = end_offset metric text && Grapheme.next metric text !last = Ok None)
+    incr seen;
+    cursor := after) text;
+  check "count" (!seen = count text);
+  check "last" (position metric !cursor = end_offset metric text && next !cursor = None);
+  check "immutable" (offset_to_int (position metric first) = 0)
 
 let sample cps =
   let text = Array.fold_left (fun acc cp -> append acc (scalar cp)) empty cps in
@@ -202,7 +214,7 @@ let sample cps =
   limits text cps bytes units;
   if Array.length cps <= 32 then begin
     coordinates text cps bytes units;
-    projection text cps units;
+    projection text cps;
     clusters Bytes text;
     clusters Units text;
     clusters Scalars text
@@ -229,6 +241,7 @@ let random_scalar () =
 
 let run () =
   domain ();
+  clusters Bytes (Result.get_ok (Utf16.of_units (Array.make 65536 65)));
   sample [||];
   sample [|0; 0x130; 0x130; 0x10400; 0x4e2d; 0x301; 0x3a3|];
   sample (Array.make 2048 0x301);

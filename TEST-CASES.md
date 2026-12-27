@@ -20,8 +20,8 @@ for encoding, measuring, conversion, segmentation and indexing.
 | T05 | slice, Index.slice | Byte span with Units; scalar span with Bytes | Reject |
 | T06 | convert, Index.convert | Wrong source unit or use result in a unit other than dst | Reject |
 | T07 | truncate | Pass a unit length or byte offset as max_bytes, or a byte length as max_units | Reject |
-| T08 | Case.project | Byte or scalar spans in either mode; omit ~mode in a fully applied call expecting a result | Reject; a unit span from another text is not statically distinguishable |
-| T09 | Grapheme.next, prev, iter | Mismatch input offset or callback span with chosen metric | Reject |
+| T08 | Case.project | Span or result metric mismatched in either mode; omit ~mode in a fully applied call expecting a result | Reject; a span from another text is not statically distinguishable |
+| T09 | Grapheme.at, position, next, prev, iter | Mismatch offset or callback span with selected metric; pass a UTF-16 cursor or an offset to movement | Reject |
 | T10 | Opaque state | Forge or interchange index, mapped, cursor and Decoder.state | Reject |
 | T11 | Inference | Use each metric with measure, end_offset and as convert destination | Infer length, offset and offset in that metric |
 | T12 | Top-level conversions | Refer to of_string, of_string_lossy, to_string or their JS equivalents directly under Moji | Reject on both targets |
@@ -171,6 +171,8 @@ for encoding, measuring, conversion, segmentation and indexing.
 
 ## K Case mapping and projection
 
+Unless marked otherwise, example spans use UTF-16 units. Check projection in all three metrics.
+
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
 | K01 | lowercase, uppercase, fold | Empty, ASCII, CJK, 😀, NUL | Only ASCII letters change as appropriate |
@@ -203,11 +205,11 @@ for encoding, measuring, conversion, segmentation and indexing.
 
 | ID | Operation | Input or condition | Expected outcome |
 |---|---|---|---|
-| G01 | iter, next, prev | Empty at 0 | No callback; None in both directions |
-| G02 | iter | A👨‍👩‍👧‍👦B | Boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
-| G03 | next, prev | e + 0301 from S:1 | Next 2, previous 0 |
+| G01 | count, iter, start, next, prev | Empty at 0 | Zero clusters; no callback; None in both directions |
+| G02 | count, iter, position | A👨‍👩‍👧‍👦B | Three clusters; same cursor boundaries B:0,1,26,27; U:0,1,12,13; S:0,1,8,9 |
+| G03 | at, next, prev | e + 0301 from S:1 | Next 2, previous 0; input cursor stays at 1 |
 | G04 | next, prev | A😀B from U:1 and 3; outward from start or end | (3,0), (4,1); None outward |
-| G05 | next, prev | 😀 at B:1,2,3 and U:1; S:2 | Inside_scalar for the first two groups; Out_of_bounds for the last |
+| G05 | at | 😀 at B:1,2,3 and U:1; S:2 | Inside_scalar for the first two groups; Out_of_bounds for the last |
 | G06 | iter | CR LF; CR A LF; NUL then a combining mark | 1, 3, 2 clusters |
 | G07 | iter | Three and four consecutive regional indicators | S:[0,2) [2,3) and [0,2) [2,4) |
 | G08 | iter | 👍🏽; ✈️; 1️⃣; 1100 1161 11A8; 0915 094D 0937 | One cluster each |
@@ -224,7 +226,7 @@ for encoding, measuring, conversion, segmentation and indexing.
 | R04 | Truncation | Arbitrary text and one or both limits | Scalar prefix satisfies all limits; next scalar would exceed one; idempotent |
 | R05 | Streaming | Arbitrary byte streams, random partitions, incomplete suffixes and empty chunks within capacity | Same absolute first error or concatenated output as decode; lossy whole decoding follows maximal subparts |
 | R06 | Unit arrays | Arbitrary integers including malformed surrogates and out-of-range values | Strict first error; well-formed lossy output; agreement on valid inputs |
-| R07 | Mapping | Arbitrary text and valid nonempty output spans | Output equals lowercase; Cover returns the minimal span of all contributors; Exact agrees unless an endpoint splits an expansion |
+| R07 | Mapping | Arbitrary text and valid nonempty output spans in each metric | Output equals lowercase; Cover returns the minimal span of all contributors; Exact agrees unless an endpoint splits an expansion |
 | R08 | Whitespace and clusters | Both policies, every metric, arbitrary text | Trimming is idempotent; default trim is empty iff blank; clusters partition text; forward and reverse boundary walks agree |
 | R09 | Parity | Identical explicit bytes, units and scalars across host versions and locales within shared capacity | Same scalars, errors, offsets, spans and properties; no host-version exclusions |
 | R10 | Capacity | Valid input with unrepresentable count or container length, excluding memory exhaustion | Overflow for result APIs, Invalid_argument otherwise; no wrapping |
