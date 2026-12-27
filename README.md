@@ -133,18 +133,20 @@ source [2, 4): 3 UTF-8 bytes
   a chunk-relative offset only when the absolute position cannot fit.
 - **Cursor movement:** Choose the step once with `Cursor.start Bytes text`
   (UTF-8 byte), `Cursor.start Units text` (UTF-16 code unit),
-  `Cursor.start Scalars text` or `Cursor.start Graphemes text`. Keep the
+  `Cursor.start Scalars text` or `Cursor.start (Graphemes Units) text`. Keep the
   new cursor from `Cursor.next c` or `Cursor.previous c`; neither changes
   `c`, and each returns `None` at its respective end. For a units cursor,
   `Cursor.unit_at c` reads one unit without moving, high surrogate first.
   Use `Utf16.fold_units` or `Grapheme.iter` for a single pass.
 - **Cursor positions:** For 😀, the four steps above take 4, 2, 1 and 1
-  moves respectively. Between the surrogates, `Cursor.position Units c`
-  gives `Ok` with offset 1, but `Cursor.position Scalars c` and slicing
-  at that offset give `Error Inside_scalar`. The same rule applies inside
-  a UTF-8 sequence. To start at a checked scalar boundary, even inside
-  a cluster, use e.g. `Cursor.at Graphemes Units text offset`: the first
-  argument selects movement, the second describes the input offset.
+  moves respectively. The step fixes the coordinate type for both
+  `Cursor.at` and `Cursor.position`. With `Cursor.at Units text offset`,
+  the offset must be in UTF-16 units. Between surrogates, `Cursor.position c`
+  returns `Ok` with unit offset 1. Seeking, slicing or explicitly converting
+  that offset with `convert` gives `Error Inside_scalar`, as for an interior
+  UTF-8 byte. Grapheme cursors choose a coordinate type once, e.g.
+  `Cursor.at (Graphemes Units) text offset` accepts a UTF-16 scalar boundary
+  even inside a cluster and keeps reporting UTF-16 offsets.
 - **Display limits:** `truncate` with byte, unit or scalar limits alone can
   separate a base from its accent. Use `length_of_int Bytes n` to check a byte
   budget, then call `truncate ~preserve_graphemes:true ~max_bytes text`

@@ -15,9 +15,10 @@ let _ = Case.project_to_source ~mode:Case.Exact Bytes, Case.project_to_source ~m
 let hit = Result.get_ok (Case.output_span ~start ~stop)
 let project t = Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:hit
 let _ = Result.map Case.slice_source (project (of_scalar Uchar.min))
-let _ = Cursor.start Graphemes, Cursor.at Graphemes Units, Cursor.position Bytes
+let cursor t = Cursor.start (Graphemes Units) t, Cursor.at Units t start, Cursor.position (Cursor.start Bytes t)
 """
 invalid = [
+    'Cursor.at Bytes t start', '(Cursor.position (Cursor.start Units t) : (utf8 offset, error) result)',
     'measure Bytes "text"', 'advance 1 (length_of_int Units 0 |> Result.get_ok)',
     'advance start 1', '{start; stop}', '{s with start}',
     'span ~start ~stop:(Result.get_ok (offset_of_int Bytes 0))',
@@ -36,13 +37,14 @@ invalid = [
     'Case.slice_source hit', 'slice Units t hit', 'slice Units t (Result.get_ok (project t))',
     'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:s',
     'Case.project_to_source ~mode:Case.Cover Units (Case.lowercase_mapped t) ~output_span:(Result.get_ok (project t))',
-    'Cursor.at Graphemes Bytes t start', 'Cursor.unit_at (Cursor.start Bytes t)',
-    'Cursor.previous start', '(Cursor.position Scalars (Cursor.start Graphemes t) : (utf8 offset, error) result)',
-    '(Cursor.next (Cursor.start Scalars t) : grapheme Cursor.cursor option)',
+    'Cursor.at (Graphemes Bytes) t start', 'Cursor.unit_at (Cursor.start Bytes t)',
+    'Cursor.previous start', '(Cursor.position (Cursor.start (Graphemes Scalars) t) : (utf8 offset, error) result)',
+    '(Cursor.next (Cursor.start Scalars t) : (grapheme, scalar) Cursor.cursor option)',
+    '(Cursor.previous (Cursor.start (Graphemes Units) t) : (grapheme, utf8) Cursor.cursor option)',
     'Grapheme.iter Units (fun (x : scalar span) -> ignore x) t',
     'Index.text (Case.lowercase_mapped t)', 'Case.source (Index.create t)',
     'Cursor.unit_at (Utf8.Decoder.create ())', 'Utf8.Decoder.finish (Cursor.start Units t)',
-    '(t : Index.index)', '(t : Case.mapped)', '(t : utf16 Cursor.cursor)', '(t : Utf8.Decoder.state)',
+    '(t : Index.index)', '(t : Case.mapped)', '(t : (utf16, utf16) Cursor.cursor)', '(t : Utf8.Decoder.state)',
 ]
 adapters = ['of_string', 'of_string_lossy', 'to_string']
 js = [name.replace('string', 'js_string') for name in adapters]

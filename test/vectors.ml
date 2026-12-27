@@ -113,8 +113,9 @@ let () =
     let last = offset_to_int (end_offset metric t) in
     let rec visit move i delta c =
       let pos = off metric i in
-      check "cursor offset" (Cursor.position metric c = Ok pos);
-      check "cursor scalar" (Cursor.position Scalars c = convert ~src:metric ~dst:Scalars t pos);
+      check "cursor offset" (Cursor.position c = Ok pos);
+      check "cursor seek" (Result.bind (Cursor.at step t pos) Cursor.position =
+                           Result.map (fun _ -> pos) (convert ~src:metric ~dst:Scalars t pos));
       if i = (if delta = 1 then last else 0) then (
         check "cursor end" (move c = None);
         c)
@@ -123,7 +124,7 @@ let () =
     let first = Cursor.start step t in
     let finish = visit Cursor.next 0 1 first in
     ignore (visit Cursor.previous last (-1) finish);
-    check "cursor unchanged" (Cursor.position metric first = Ok (off metric 0))
+    check "cursor unchanged" (Cursor.position first = Ok (off metric 0))
   in
   walk Cursor.Bytes Bytes;
   walk Cursor.Units Units;
@@ -663,23 +664,24 @@ let () =
         | _ -> failwith id) t;
     check id (List.length !remaining = 1)
   in
-  let position m c = Result.get_ok (Cursor.position m c) in
+  let position c = Result.get_ok (Cursor.position c) in
   let step id m t n next prev =
     let pos = off m n in
     let read move =
-      Result.map (fun c -> Option.map (fun p -> offset_to_int (position m p)) (move c))
-        (Cursor.at Graphemes m t pos)
+      Result.map (fun c -> Option.map (fun p -> offset_to_int (position p)) (move c))
+        (Cursor.at (Graphemes m) t pos)
     in
     check (id ^ " next") (read Cursor.next = next);
     check (id ^ " prev") (read Cursor.previous = prev)
   in
   let sample = text (Array.concat [[|0x41|]; family; [|0x42|]]) in
-  let middle = Result.get_ok (Cursor.at Graphemes Scalars sample (off Scalars 2)) in
+  let middle = Result.get_ok (Cursor.at (Graphemes Scalars) sample (off Scalars 2)) in
   let after = Option.get (Cursor.next middle) in
-  check "G02 position" (position Bytes after = off Bytes 26 &&
-                        position Units after = off Units 12 &&
-                        position Scalars middle = off Scalars 2);
-  check "G03 skip interior" (position Scalars (Option.get (Cursor.previous after)) =
+  let at_metric dst = Result.get_ok (convert ~src:Scalars ~dst sample (position after)) in
+  check "G02 position" (at_metric Bytes = off Bytes 26 &&
+                        at_metric Units = off Units 12 &&
+                        position middle = off Scalars 2);
+  check "G03 skip interior" (position (Option.get (Cursor.previous after)) =
                             off Scalars 1);
   let metric m boundaries =
     clusters "G01" m empty [0];
