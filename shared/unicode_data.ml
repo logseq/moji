@@ -11,45 +11,45 @@ let packed size data =
   in
   Array.init size (fun _ -> read 0 0)
 
+let rec range_lookup_loop rows cp lo hi =
+  if lo >= hi then 0
+  else
+    let mid = (lo + hi) / 2 in
+    let i = 3 * mid in
+    if cp < rows.(i) then range_lookup_loop rows cp lo mid
+    else if cp > rows.(i + 1) then range_lookup_loop rows cp (mid + 1) hi
+    else rows.(i + 2)
+
 let range_lookup rows cp =
-  let rec find lo hi =
-    if lo >= hi then 0
-    else
-      let mid = (lo + hi) / 2 in
-      let i = 3 * mid in
-      if cp < rows.(i) then find lo mid
-      else if cp > rows.(i + 1) then find (mid + 1) hi
-      else rows.(i + 2)
-  in
-  find 0 (Array.length rows / 3)
+  range_lookup_loop rows cp 0 (Array.length rows / 3)
 
-let mapping keys pool cp (emit : int -> unit) =
-  let rec find lo hi =
-    if lo >= hi then false
-    else
-      let mid = (lo + hi) / 2 in
-      let key = keys.(2 * mid) in
-      if cp < key then find lo mid
-      else if cp > key then find (mid + 1) hi
-      else (
-        let i = keys.(2 * mid + 1) in
-        for j = i + 1 to i + pool.(i) do emit pool.(j) done;
-        true)
-  in
-  find 0 (Array.length keys / 2)
+let rec mapping_loop keys pool cp (emit : int -> unit) lo hi =
+  if lo >= hi then false
+  else
+    let mid = (lo + hi) / 2 in
+    let key = keys.(2 * mid) in
+    if cp < key then mapping_loop keys pool cp emit lo mid
+    else if cp > key then mapping_loop keys pool cp emit (mid + 1) hi
+    else (
+      let i = keys.(2 * mid + 1) in
+      for j = i + 1 to i + pool.(i) do emit pool.(j) done;
+      true)
 
-let composition (rows : int array) a b =
-  let rec find lo hi =
-    if lo >= hi then None
-    else
-      let mid = (lo + hi) / 2 in
-      let i = 3 * mid in
-      let x = rows.(i) and y = rows.(i + 1) in
-      if a = x && b = y then Some rows.(i + 2)
-      else if a < x || (a = x && b < y) then find lo mid
-      else find (mid + 1) hi
-  in
-  find 0 (Array.length rows / 3)
+let mapping keys pool cp emit =
+  mapping_loop keys pool cp emit 0 (Array.length keys / 2)
+
+let rec composition_loop (rows : int array) a b lo hi =
+  if lo >= hi then None
+  else
+    let mid = (lo + hi) / 2 in
+    let i = 3 * mid in
+    let x = rows.(i) and y = rows.(i + 1) in
+    if a = x && b = y then Some rows.(i + 2)
+    else if a < x || (a = x && b < y) then composition_loop rows a b lo mid
+    else composition_loop rows a b (mid + 1) hi
+
+let composition rows a b =
+  composition_loop rows a b 0 (Array.length rows / 3)
 
 let ccc = range_lookup (packed 1209 "JB^BP1_B_BR1`BcBf0dBdBR1eBeBb0fBJCf0KCLCT0MCPCf0QCRCT0SC]Cf0^CbC+cCfCf0gCNDP1ODODZ1PDPDP1QDSDf0T\
     DVDP1WDXDf0ZD\\DP1]D`Df0aDaDP1bDbDR1cDdDf0eDeDP1fDfDS1gDhDT1iDiDS1JEKET1LELES1MEYEP1MN+QN+P1[V+[V\
